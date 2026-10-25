@@ -136,6 +136,11 @@ for x in (-W / 2 + 0.06, W / 2 - 0.06):
 dy, dw, dh = 0.56, 0.52, 0.36
 box((0, dy, fz - 0.022), (dw - 0.04, dh - 0.04, 0.006), GLOW, bev=0.0)   # ön plakanın önünde: ızgara arasından görünür
 box((0, dy, fz + 0.03), (dw - 0.02, dh - 0.02, 0.02), mat("FireDeep", (0.6, 0.12, 0.02), 0.0, 0.6, emit=(0.8, 0.15, 0.02)), bev=0.0)
+HINGE = (-dw / 2 - 0.045, dy, fz - 0.03)
+for y in (dy - 0.12, dy + 0.12):                               # menteşeler (sol, gövdede)
+    cyl((-dw / 2 - 0.045, y - 0.04, fz - 0.03), (-dw / 2 - 0.045, y + 0.04, fz - 0.03), 0.018, STEEL)
+# --- kapak (ayrı obje: menteşeden açılır) ---
+n0 = len(P)
 for s in (-1, 1):
     box((s * dw / 2, dy, fz - 0.035), (0.05, dh + 0.05, 0.03), IRON, bev=0.006)
 for s in (-1, 1):
@@ -143,16 +148,19 @@ for s in (-1, 1):
 for k in range(4):                                             # ızgara çubukları
     y = dy - dh / 2 + (k + 1) * dh / 5
     box((0, y, fz - 0.04), (dw - 0.02, 0.026, 0.02), IRON, bev=0.004)
-for y in (dy - 0.12, dy + 0.12):                               # menteşeler (sol)
-    cyl((-dw / 2 - 0.045, y - 0.04, fz - 0.03), (-dw / 2 - 0.045, y + 0.04, fz - 0.03), 0.018, STEEL)
+for y in (dy - 0.12, dy + 0.12):                               # menteşe kolları
+    box((-dw / 2 - 0.02, y, fz - 0.03), (0.05, 0.03, 0.012), STEEL, bev=0.0)
 box((dw / 2 + 0.03, dy, fz - 0.05), (0.03, 0.12, 0.03), STEEL)    # mandal
 sphere((dw / 2 + 0.03, dy + 0.07, fz - 0.07), 0.024, BRASS)
+DOOR = P[n0:]
+del P[n0:]
 # kül çekmecesi
 box((0, 0.17, fz - 0.03), (0.8, 0.14, 0.04), IRON, bev=0.008)
 cyl((-0.12, 0.17, fz - 0.07), (0.12, 0.17, fz - 0.07), 0.012, BRASS)
 for x in (-0.12, 0.12): cyl((x, 0.17, fz - 0.05), (x, 0.17, fz - 0.075), 0.01, BRASS)
 # üstte basınç saatleri (pirinç çerçeve, beyaz kadran, kırmızı ibre)
-for x, ang in ((-0.32, 30), (0.32, -50)):
+NEEDLES = {}
+for x, nname in ((-0.32, "NeedleFuel"), (0.32, "NeedlePressure")):
     c = (x, H + 0.13, fz + 0.08)
     cyl((x, H, fz + 0.12), (x, H + 0.08, fz + 0.12), 0.018, BRASS)
     cyl((x, H + 0.13, fz + 0.1), (x, H + 0.13, fz + 0.06), 0.11, BRASS, verts=28)
@@ -161,9 +169,20 @@ for x, ang in ((-0.32, 30), (0.32, -50)):
         a = math.radians(-135 + k * 33.75)
         box((x + math.sin(a) * 0.08, H + 0.13 + math.cos(a) * 0.08, fz + 0.053), (0.006, 0.016, 0.003), IRON, bev=0.0,
             rot=(0, -a, 0))
-    a = math.radians(ang)
-    box((x + math.sin(a) * 0.035, H + 0.13 + math.cos(a) * 0.035, fz + 0.05), (0.008, 0.075, 0.004), RED, bev=0.0, rot=(0, -a, 0))
+    # ibre: ayrı obje, kökü kadran merkezinde, yukarı bakar (Unity'de z ekseninde döner)
+    n0 = len(P)
+    box((x, H + 0.13 + 0.035, fz + 0.05), (0.008, 0.075, 0.004), RED, bev=0.0)
+    box((x, H + 0.13 - 0.012, fz + 0.05), (0.012, 0.024, 0.004), RED, bev=0.0)
     sphere((x, H + 0.13, fz + 0.048), 0.01, BRASS, seg=8)
+    NEEDLES[nname] = (P[n0:], (x, H + 0.13, fz + 0.05))
+    del P[n0:]
+    # kadran yazısı yerine renk bandı: ilk kadran turuncu (ateş), ikinci kırmızı uç (aşırı basınç)
+    for k in range(6):
+        a = math.radians(-135 + 270 * (k + 0.5) / 6)
+        hot = (k >= 5) if nname == "NeedlePressure" else (k >= 3)
+        if hot:
+            box((x + math.sin(a) * 0.067, H + 0.13 + math.cos(a) * 0.067, fz + 0.054), (0.03, 0.01, 0.002),
+                RED if nname == "NeedlePressure" else mat("FireGlow", (1.0, 0.45, 0.1)), bev=0.0, rot=(0, -a, 0))
 # su göstergesi camı (sağ)
 cyl((0.5, 0.62, fz - 0.05), (0.5, 1.0, fz - 0.05), 0.014, GLASS)
 cyl((0.5, 0.75, fz - 0.05), (0.5, 0.62, fz - 0.05), 0.0125, mat("Water", (0.15, 0.35, 0.5), 0.0, 0.1))
@@ -177,7 +196,35 @@ for x in (-0.15, 0.15):
         cyl((x, y - 0.02, 0.15), (x, y + 0.02, 0.15), 0.05, BRASS)
 cyl((-0.15, 1.7, 0.15), (0.15, 1.7, 0.15), 0.02, STEEL)
 box((0, 0.95, fz - 0.016), (0.3, 0.07, 0.01), BRASS, bev=0.002)   # isim levhası
-DONE["Firebox"] = finish("Firebox")
+# gövde + kapak: aynı FBX'te iki obje; kapağın kökü menteşede
+def join_parts(parts, name, origin):
+    bpy.ops.object.select_all(action='DESELECT')
+    for o in parts:
+        o.select_set(True)
+        bpy.context.view_layer.objects.active = o
+        for mod in list(o.modifiers): bpy.ops.object.modifier_apply(modifier=mod.name)
+    for o in parts: o.select_set(True)
+    bpy.context.view_layer.objects.active = parts[0]
+    bpy.ops.object.join()
+    o = bpy.context.active_object
+    o.name = o.data.name = name
+    bpy.context.scene.cursor.location = origin
+    bpy.ops.object.origin_set(type='ORIGIN_CURSOR')
+    bpy.context.scene.cursor.location = (0, 0, 0)
+    return o
+body = join_parts(P, "Firebox", (0, 0, 0)); P = []
+door = join_parts(DOOR, "FireDoor", B(*HINGE))
+needle_objs = [join_parts(parts, nm, B(*piv)) for nm, (parts, piv) in NEEDLES.items()]
+bpy.ops.object.select_all(action='DESELECT')
+body.select_set(True); door.select_set(True)
+for o in needle_objs: o.select_set(True)
+bpy.ops.export_scene.fbx(filepath=os.path.join(OUT, "Firebox.fbx"), use_selection=True,
+                         apply_scale_options='FBX_SCALE_ALL', bake_space_transform=True,
+                         mesh_smooth_type='FACE', add_leaf_bones=False)
+for o in [body, door] + needle_objs: o.hide_set(True); o.hide_render = True
+for o in needle_objs: DONE[o.name] = o
+DONE["Firebox"] = body
+DONE["FireDoor"] = door
 
 # =====================================================================  GAZ KOLU AYAĞI (kol x ekseninde döner)
 def lever_base(name, paint, plane):
@@ -334,7 +381,10 @@ def shot(objs, fname, cam_u, look_u, lens=45):
     bpy.ops.render.render(write_still=True)
     bpy.data.objects.remove(cam, do_unlink=True)
 
-shot(["Firebox"], "firebox.png", (1.2, 1.6, -2.4), (0, 0.8, 0), 40)
+door.rotation_euler = (0, 0, math.radians(-100))   # açık kapak önizlemesi (Blender z ekseni = Unity y)
+shot(["Firebox", "FireDoor", "NeedleFuel", "NeedlePressure"], "firebox_open.png", (1.2, 1.6, -2.4), (0, 0.8, 0), 40)
+door.rotation_euler = (0, 0, 0)
+shot(["Firebox", "FireDoor", "NeedleFuel", "NeedlePressure"], "firebox.png", (1.2, 1.6, -2.4), (0, 0.8, 0), 40)
 # kollar yan yana: gaz kolu solda, makas kolu sağda (geçici kaydırma)
 DONE["SwitchBase"].location = B(1.0, 0, 0)
 shot(["LeverBase", "SwitchBase"], "levers.png", (0.5, 1.4, -2.4), (0.5, 0.75, 0), 40)

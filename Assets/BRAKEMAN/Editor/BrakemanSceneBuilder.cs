@@ -83,6 +83,7 @@ public static class BrakemanSceneBuilder
         UpgradeCharacters();
         UpgradePassengers();
         UpgradeWeapons();
+        UpgradeGear();
         UpgradeCoal();
         UpgradeCab();
         player = Load(PlayerPath);
@@ -2137,6 +2138,134 @@ public static class BrakemanSceneBuilder
             PrefabUtility.SaveAsPrefabAsset(root, TrainPath);
         }
         finally { PrefabUtility.UnloadPrefabContents(root); }
+    }
+
+    // =====================================================================
+    // ROL EŞYALARI (Blender: gear.py): her rolün karakterine özel kıyafet/eşya.
+    // Eşyalar "G__<Kemik>__nn" objeleri; karakterin kemiklerine takılır, her animasyonla birlikte oynar.
+    // Blender ile Unity arasındaki ölçek/dönüş, kemik konumlarından (Hips, Head, Fist.L/R) hesaplanır.
+    // =====================================================================
+    const string GearDir = CharDir + "/Gear";
+
+    static Dictionary<string, Vector3> ReadGearBones(string jsonPath)
+    {
+        var d = new Dictionary<string, Vector3>();
+        if (!System.IO.File.Exists(jsonPath)) return d;
+        string txt = System.IO.File.ReadAllText(jsonPath);
+        var inv = System.Globalization.CultureInfo.InvariantCulture;
+        foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(txt,
+                     "\"([A-Za-z.]+)\"\\s*:\\s*\\[\\s*([-0-9.eE]+)\\s*,\\s*([-0-9.eE]+)\\s*,\\s*([-0-9.eE]+)\\s*\\]"))
+            d[m.Groups[1].Value] = new Vector3(float.Parse(m.Groups[2].Value, inv), float.Parse(m.Groups[3].Value, inv), float.Parse(m.Groups[4].Value, inv));
+        return d;
+    }
+
+    static void UpgradeGear()
+    {
+        string[] roleChars = { "Casual_Male", "Worker_Male", "Casual_Bald", "Worker_Female", "Soldier_Male" };
+        var defs = new (string name, Color c, float metal, float smooth)[]
+        {
+            ("GearLeather", new Color(0.24f, 0.14f, 0.08f), 0f, 0.35f),
+            ("GearLeatherDark", new Color(0.13f, 0.08f, 0.05f), 0f, 0.3f),
+            ("GearCloth", new Color(0.13f, 0.13f, 0.15f), 0f, 0.1f),
+            ("GearRed", new Color(0.5f, 0.09f, 0.07f), 0f, 0.2f),
+            ("GearBrass", new Color(0.72f, 0.55f, 0.25f), 0.9f, 0.6f),
+            ("GearMetal", new Color(0.3f, 0.3f, 0.32f), 0.85f, 0.5f),
+            ("GearLens", new Color(0.09f, 0.2f, 0.18f), 0.3f, 0.95f),
+            ("GearSoot", new Color(0.05f, 0.05f, 0.05f), 0f, 0.05f),
+            ("GearCanvas", new Color(0.3f, 0.27f, 0.18f), 0f, 0.1f),
+            ("GearLamp", new Color(1f, 0.78f, 0.42f), 0f, 0.7f),
+        };
+        var assets = new Dictionary<string, GameObject>();
+        foreach (var c in roleChars)
+        {
+            string fbx = $"{GearDir}/Gear_{c}.fbx";
+            if (Load(fbx) == null) continue;
+            SetupImportMats(fbx, defs, "Gear");
+            assets[c] = Load(fbx);
+        }
+        if (assets.Count == 0) { Debug.LogWarning("BRAKEMAN: rol eşyaları yok (Blender'da gear.py çalıştır)."); return; }
+
+        foreach (var path in new[] { PlayerPath, BotPath })
+        {
+            var root = PrefabUtility.LoadPrefabContents(path);
+            try
+            {
+                var ca = root.GetComponent<CharacterAnimator>();
+                if (ca == null || ca.roleModels == null) continue;
+                for (int i = 0; i < ca.roleModels.Length && i < roleChars.Length; i++)
+                {
+                    var holder = ca.roleModels[i];
+                    if (holder == null || !assets.ContainsKey(roleChars[i]) || holder.transform.childCount == 0) continue;
+                    var inst = holder.transform.GetChild(0);
+                    bool has = false;
+                    foreach (var t in inst.GetComponentsInChildren<Transform>(true)) if (t.name.StartsWith("G__")) { has = true; break; }
+                    if (has) continue; // takılmış: elle ayarın korunur
+
+                    // Kemikleri bağlama (bind) pozuna al: Blender'daki dinlenme pozuyla birebir aynı olsun.
+                    // (Prefabtaki varsayılan duruş bir animasyon karesi olabilir.) İş bitince geri yüklenir.
+                    var smr = inst.GetComponentInChildren<SkinnedMeshRenderer>(true);
+                    var saved = new List<(Transform t, Vector3 p, Quaternion r)>();
+                    if (smr != null && smr.sharedMesh != null && smr.bones != null && smr.sharedMesh.bindposes.Length == smr.bones.Length)
+                    {
+                        var order = new List<int>();
+                        for (int b = 0; b < smr.bones.Length; b++) if (smr.bones[b] != null) order.Add(b);
+                        int Depth(Transform t) { int d = 0; while (t != null) { d++; t = t.parent; } return d; }
+                        order.Sort((x, y) => Depth(smr.bones[x]).CompareTo(Depth(smr.bones[y])));
+                        foreach (int b in order) saved.Add((smr.bones[b], smr.bones[b].localPosition, smr.bones[b].localRotation));
+                        foreach (int b in order)
+                        {
+                            Matrix4x4 m = smr.transform.localToWorldMatrix * smr.sharedMesh.bindposes[b].inverse;
+                            smr.bones[b].SetPositionAndRotation(m.GetColumn(3), m.rotation);
+                        }
+                    }
+
+                    var J = ReadGearBones(System.IO.Path.Combine(Application.dataPath, $"BRAKEMAN/Art/Characters/Gear/Gear_{roleChars[i]}.json"));
+                    Transform hips = FindBone(inst, "Hips"), head = FindBone(inst, "Head"), fl = FindBone(inst, "Fist.L"), fr = FindBone(inst, "Fist.R");
+                    if (hips == null || head == null || fl == null || fr == null || !J.ContainsKey("Hips") || !J.ContainsKey("Head")
+                        || !J.ContainsKey("Fist.L") || !J.ContainsKey("Fist.R"))
+                    {
+                        Debug.LogWarning($"BRAKEMAN: {roleChars[i]} kemikleri bulunamadı.");
+                        foreach (var sv in saved) { sv.t.localPosition = sv.p; sv.t.localRotation = sv.r; }
+                        continue;
+                    }
+
+                    // Blender (json) uzayından karakterin dünyasına: ölçek + dönüş + öteleme
+                    Vector3 hj = J["Hips"], tj = J["Head"];
+                    float sc = (head.position - hips.position).magnitude / Mathf.Max(1e-5f, (tj - hj).magnitude);
+                    Quaternion Frame(Vector3 h, Vector3 t, Vector3 l, Vector3 r)
+                    {
+                        Vector3 up = (t - h).normalized;
+                        Vector3 lat = Vector3.ProjectOnPlane(r - l, up).normalized;
+                        return Quaternion.LookRotation(Vector3.Cross(lat, up), up);
+                    }
+                    Quaternion R = Frame(hips.position, head.position, fl.position, fr.position)
+                                   * Quaternion.Inverse(Frame(hj, tj, J["Fist.L"], J["Fist.R"])); // bind pozda (T) eller yanda
+
+                    var gear = (GameObject)PrefabUtility.InstantiatePrefab(assets[roleChars[i]]);
+                    PrefabUtility.UnpackPrefabInstance(gear, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
+                    gear.transform.SetParent(inst, false);
+                    gear.transform.rotation = R;
+                    gear.transform.localScale = Vector3.one * (sc / Mathf.Max(1e-5f, inst.lossyScale.x));
+                    gear.transform.position = hips.position - R * (hj * sc);
+                    foreach (var c in gear.GetComponentsInChildren<Collider>(true)) Object.DestroyImmediate(c);
+
+                    var parts = new List<Transform>();
+                    foreach (Transform c in gear.transform) parts.Add(c);
+                    foreach (var p in parts)
+                    {
+                        var seg = p.name.Split(new[] { "__" }, System.StringSplitOptions.None);
+                        var bone = seg.Length >= 3 ? FindBone(inst, seg[1]) : null;
+                        p.SetParent(bone != null ? bone : inst, true);
+                        foreach (var r in p.GetComponentsInChildren<Renderer>(true)) r.shadowCastingMode = ShadowCastingMode.On;
+                    }
+                    Object.DestroyImmediate(gear);
+                    // kemikleri eski duruşuna döndür (eşyalar kemiklerle birlikte gider)
+                    foreach (var sv in saved) { sv.t.localPosition = sv.p; sv.t.localRotation = sv.r; }
+                }
+                PrefabUtility.SaveAsPrefabAsset(root, path);
+            }
+            finally { PrefabUtility.UnloadPrefabContents(root); }
+        }
     }
 
     static T Ensure<T>(GameObject go) where T : Component
