@@ -1,0 +1,166 @@
+using Unity.Netcode;
+using UnityEngine;
+
+/// <summary>
+/// Yaratıkları sisten (trenin arkasından) gönderir. Yolculuk ilerledikçe sıklaşır;
+/// istasyonda dururken biraz seyrekleşir. Arkadaki vagonları daha çok hedefler.
+/// </summary>
+public class CreatureDirector : NetworkBehaviour
+{
+    public static CreatureDirector Instance { get; private set; }
+
+    public GameObject creaturePrefab;
+
+    [Header("Dev yaratık")]
+    public float firstGiantDistance = 700f;
+    public float giantEvery = 800f;
+
+    public int maxAlive = 5;
+    public float startDelay = 25f;
+    public float intervalStart = 16f;
+    public float intervalEnd = 7f;
+    public float finalDistance = 2800f;
+
+    float timer;
+    float pauseUntil;
+    float nextGiant;
+    bool wasSafe;
+
+    public override void OnNetworkSpawn()
+    {
+        Instance = this;
+        timer = startDelay;
+        nextGiant = firstGiantDistance;
+    }
+
+    public override void OnNetworkDespawn()
+    {
+        if (Instance == this) Instance = null;
+    }
+
+    /// <summary>Fişek: bir süre yeni yaratık gelmesin.</summary>
+    public void Pause(float seconds)
+    {
+        pauseUntil = Mathf.Max(pauseUntil, Time.time + seconds);
+    }
+
+    void Update()
+    {
+        if (!IsServer || !IsSpawned || !RoleManager.IsPlaying) return;
+
+        // Güvenli bölge: yeni yaratık yok, var olanlar sise kaçar
+        if (TrainController.AtSafeZone)
+        {
+            if (!wasSafe)
+            {
+                wasSafe = true;
+                foreach (var c in CreatureController.All) if (c != null && c.IsAlive) c.Flee();
+            }
+            return;
+        }
+        wasSafe = false;
+
+        // Dev yaratık: belli mesafelerde bir tane (aynı anda en fazla bir)
+        if (TrainController.CurrentDistance >= nextGiant)
+        {
+            nextGiant += giantEvery;
+            bool giantAlive = false;
+            foreach (var c in CreatureController.All) if (c != null && c.IsAlive && c.IsGiant.Value) giantAlive = true;
+            if (!giantAlive) SpawnGiant();
+        }
+
+        if (Time.time < pauseUntil) return;
+
+        // Yağma noktasında tren saldırıya açık: biri korumazsa vagonlar dağılır
+        float rate = LootAssign.CurrentLootStation != null ? 1.15f : TrainController.CurrentSpeed < 0.5f ? 0.6f : 1f;
+        timer -= Time.deltaTime * rate;
+        if (timer > 0f) return;
+
+        float progress = Mathf.Clamp01(TrainController.CurrentDistance / finalDistance);
+        timer = Mathf.Lerp(intervalStart, intervalEnd, progress) * Random.Range(0.8f, 1.2f);
+        if (Supplies.Has(UpgradeType.Projektor)) timer *= 1.3f;
+
+        int alive = 0;
+        foreach (var c in CreatureController.All) if (c != null && c.IsAlive) alive++;
+        if (alive >= maxAlive) return;
+
+        Spawn();
+    }
+
+    void Spawn()
+    {
+        var td = TrainDamage.Instance;
+        var tb = TrainBody.Instance;
+        if (creaturePrefab == null || td == null || tb == null) return;
+
+        int wagon = PickWagon(td);
+        if (wagon < 0) return;
+
+        float side = Random.value < 0.5f ? -1f : 1f;
+        var pos = new Vector3(side * Random.Range(8f, 16f), 0f, tb.RearWorldZ - Random.Range(15f, 30f));
+        var go = Instantiate(creaturePrefab, pos, Quaternion.identity);
+        var cc = go.GetComponent<CreatureController>();
+        cc.Init(wagon, side);
+        // Yolculuk ilerledikçe zombiler çoğalır (%30 → %55)
+        float progress = Mathf.Clamp01(TrainController.CurrentDistance / finalDistance);
+        bool zombie = Random.value < Mathf.Lerp(0.3f, 0.55f, progress);
+        if (zombie) cc.MakeZombie();
+        go.GetComponent<NetworkObject>().Spawn(true);
+
+        // Gözcü vagonu sağlamsa önceden haber verir
+        if (Supplies.BonusActive(WagonType.Gozcu))
+            RoleManager.Instance?.Announce($"Gözcü: {(side < 0 ? "sol" : "sağ")} arkadan {(zombie ? "zombi" : "kurt")} geliyor → {wagon + 1}. vagon!");
+    }
+
+    /// <summary>Tünel: tavandan doğrudan vagonlara atlayan yaratıklar.</summary>
+    public void SpawnFromAbove(int count)
+    {
+        var td = TrainDamage.Instance;
+        var tb = TrainBody.Instance;
+        if (!IsServer || creaturePrefab == null || td == null || tb == null || tb.wagons == null) return;
+        for (int i = 0; i < count; i++)
+        {
+            int wagon = PickWagon(td);
+            if (wagon < 0) return;
+            float side = Random.value < 0.5f ? -1f : 1f;
+            float z = tb.wagons[wagon].transform.position.z + Random.Range(-4f, 4f);
+            var go = Instantiate(creaturePrefab, new Vector3(side * 1.2f, 7.2f, z), Quaternion.identity);
+            go.GetComponent<CreatureController>().InitFromAbove(wagon, side);
+            go.GetComponent<NetworkObject>().Spawn(true);
+        }
+    }
+
+    void SpawnGiant()
+    {
+        var td = TrainDamage.Instance;
+        var tb = TrainBody.Instance;
+        if (creaturePrefab == null || td == null || tb == null) return;
+        int wagon = PickWagon(td);
+        if (wagon < 0) return;
+        float side = Random.value < 0.5f ? -1f : 1f;
+        var pos = new Vector3(side * 14f, 0f, tb.RearWorldZ - 35f);
+        var go = Instantiate(creaturePrefab, pos, Quaternion.identity);
+        var c = go.GetComponent<CreatureController>();
+        c.MakeGiant();
+        c.Init(wagon, side);
+        go.GetComponent<NetworkObject>().Spawn(true);
+        RoleManager.Instance?.Announce($"DEV YARATIK GELİYOR! {wagon + 1}. vagona gidiyor — herkes oraya, içeriden vurun!");
+    }
+
+    /// <summary>Sağlam vagonlardan birini seçer; arkadakiler daha olası.</summary>
+    public static int PickWagon(TrainDamage td)
+    {
+        if (td == null) return -1;
+        float total = 0f;
+        for (int i = 0; i < td.Hp.Count; i++) if (td.IsAlive(i)) total += 1f + i;
+        if (total <= 0f) return -1;
+        float r = Random.value * total;
+        for (int i = 0; i < td.Hp.Count; i++)
+        {
+            if (!td.IsAlive(i)) continue;
+            r -= 1f + i;
+            if (r <= 0f) return i;
+        }
+        return -1;
+    }
+}

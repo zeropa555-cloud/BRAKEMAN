@@ -1,0 +1,270 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1 &6206799810216964489
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 6139782209451476116}
+  - component: {fileID: 8728264865590189554}
+  - component: {fileID: 5862381640095570257}
+  - component: {fileID: 612527676939261142}
+  - component: {fileID: 6511535422757518992}
+  - component: {fileID: 7776473495145162726}
+  - component: {fileID: 3020079178870002816}
+  - component: {fileID: 3273776836001511923}
+  - component: {fileID: 405040749138528205}
+  - component: {fileID: 2475862106947881837}
+  - component: {fileID: 1613075358793106306}
+  - component: {fileID: 7700313556133210214}
+  m_Layer: 0
+  m_Name: TrainNet
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &6139782209451476116
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6206799810216964489}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &8728264865590189554
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6206799810216964489}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d5a57f767e5e46a458fc5d3c628d0cbb, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.Netcode.Runtime::Unity.Netcode.NetworkObject
+  GlobalObjectIdHash: 1415028133
+  InScenePlacedSourceGlobalObjectIdHash: 0
+  m_InScenePlacedDisabledByDefault: 0
+  DeferredDespawnTick: 0
+  Ownership: 1
+  AlwaysReplicateAsRoot: 0
+  SynchronizeTransform: 1
+  m_InScenePlaced: 1
+  ActiveSceneSynchronization: 0
+  SceneMigrationSynchronization: 0
+  SpawnWithObservers: 1
+  DontDestroyWithOwner: 0
+  AutoObjectParentSync: 1
+  SyncOwnerTransformWhenParented: 1
+  AllowOwnerToParent: 0
+--- !u!114 &5862381640095570257
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6206799810216964489}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2cddcf4ce0c94044ea842571dee5732c, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::TrainController
+  ShowTopMostFoldoutHeaderGroup: 1
+  maxSpeed: 18
+  acceleration: 1.5
+  brakeDeceleration: 3
+  coastDeceleration: 0.6
+  stationTolerance: 30
+--- !u!114 &612527676939261142
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6206799810216964489}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d7fbb368b9275bc43b1a45cb07b2ab5b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Boiler
+  ShowTopMostFoldoutHeaderGroup: 1
+  startCoal: 60
+  overheatPressure: 115
+  overheatSeconds: 2
+  overheatLockout: 8
+  ventAmount: 25
+--- !u!114 &6511535422757518992
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6206799810216964489}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0812eaabd21e16242922afbc429a4676, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::RoleManager
+  ShowTopMostFoldoutHeaderGroup: 1
+  botPrefab: {fileID: 3199271252639120832, guid: e1a419df7d261e54eb8ca0e5417628fe, type: 3}
+--- !u!114 &7776473495145162726
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6206799810216964489}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 43648962b3957e24e8643d2a8cc53ebf, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::TrainDamage
+  ShowTopMostFoldoutHeaderGroup: 1
+  startScrap: 8
+  repairPerScrap: 25
+  Hp:
+    UpdateTraits:
+      MinSecondsBetweenUpdates: 0
+      MaxSecondsBetweenUpdates: 0
+--- !u!114 &3020079178870002816
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6206799810216964489}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 457bce1e9e9c3424c80bed6191f2a420, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::SwitchSystem
+  ShowTopMostFoldoutHeaderGroup: 1
+  firstJunction: 250
+  minGap: 280
+  maxGap: 420
+  stationClearance: 90
+  endDistance: 2700
+  choiceLead: 300
+  derailDamage: 15
+--- !u!114 &3273776836001511923
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6206799810216964489}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7d1f4f7bd7733df4bb7fdf62cb713f31, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Armory
+  ShowTopMostFoldoutHeaderGroup: 1
+  magSize: 6
+  startReserve: 24
+  maxReserve: 48
+  crateAmount: 12
+  damage: 15
+  fireInterval: 0.35
+  reloadTime: 1.8
+  range: 90
+  maxFlares: 3
+  flareRadius: 30
+  flarePause: 10
+  meleeDamage: 8
+  meleeRange: 2.8
+  meleeCooldown: 0.5
+--- !u!114 &405040749138528205
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6206799810216964489}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 15f5b93af07fb354cbeeda1ee52f2f4a, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::CreatureDirector
+  ShowTopMostFoldoutHeaderGroup: 1
+  creaturePrefab: {fileID: 9187492053749876134, guid: 0a19d0354c3fa834bbb9c2caa2d31f3e, type: 3}
+  firstGiantDistance: 700
+  giantEvery: 800
+  maxAlive: 5
+  startDelay: 25
+  intervalStart: 16
+  intervalEnd: 7
+  finalDistance: 2800
+--- !u!114 &2475862106947881837
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6206799810216964489}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 77d30b8e6bed45145b4140f4329660c3, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::FogSystem
+  ShowTopMostFoldoutHeaderGroup: 1
+  startGap: 220
+  baseSpeed: 8
+  speedGain: 3
+  finalDistance: 2800
+  catchDamagePerSecond: 12
+  clearDensity: 0.018
+  thickDensity: 0.05
+--- !u!114 &1613075358793106306
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6206799810216964489}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8e55cf4bb2062b94fa738590a6a9f305, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Supplies
+  ShowTopMostFoldoutHeaderGroup: 1
+  mechanicRegenPerSecond: 0.4
+  gunsmithAmmoInterval: 8
+  Looted:
+    UpdateTraits:
+      MinSecondsBetweenUpdates: 0
+      MaxSecondsBetweenUpdates: 0
+--- !u!114 &7700313556133210214
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6206799810216964489}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a542d117c3a024a48a1c4a9306fd46af, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::EventDirector
+  ShowTopMostFoldoutHeaderGroup: 1
+  firstEvent: 350
+  minGap: 250
+  maxGap: 420
+  endDistance: 2650
+  clearance: 90
+  tunnelLength: {x: 120, y: 200}
+  debrisClearSeconds: 8
+  crashDamagePerSpeed: 1.2
+  safeBumpSpeed: 3
+  tunnelAmbushBase: 2

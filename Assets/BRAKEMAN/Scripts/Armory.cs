@@ -1,0 +1,354 @@
+using System.Collections.Generic;
+using Unity.Netcode;
+using UnityEngine;
+
+/// <summary>
+/// Nişancının tüfeği: şarjör, yedek mermi, ateş ve doldurma. Atış sunucuda hesaplanır.
+/// </summary>
+public class Armory : NetworkBehaviour
+{
+    public static Armory Instance { get; private set; }
+
+    public int magSize = 6;
+    /// <summary>Geliştirmelerle birlikte gerçek değerler (tüfek atölyede güçlenir).</summary>
+    public int MagSize => magSize + (Supplies.Has(UpgradeType.UzunSarjor) ? 4 : 0);
+    public float Damage => damage * (Supplies.Has(UpgradeType.NamluFreni) ? 1.45f : 1f);
+    public float FireInterval => fireInterval * (Supplies.Has(UpgradeType.NamluFreni) ? 0.8f : 1f);
+    public float Range => range + (Supplies.Has(UpgradeType.Durbun) ? 50f : 0f);
+    public float ReloadTime => reloadTime * (Supplies.Has(UpgradeType.UzunSarjor) ? 0.75f : 1f);
+    public int startReserve = 24;
+    public int maxReserve = 48;
+    public int crateAmount = 12;
+    public float damage = 15f;
+    public float fireInterval = 0.35f;
+    public float reloadTime = 1.8f;
+    public float range = 90f;
+
+    public readonly NetworkVariable<int> Mag = new NetworkVariable<int>(6);
+    public readonly NetworkVariable<int> Reserve = new NetworkVariable<int>(24);
+    public readonly NetworkVariable<float> ReloadLeft = new NetworkVariable<float>(0f);
+
+    [Header("Fişek")]
+    public int maxFlares = 3;
+    public float flareRadius = 30f;
+    public float flarePause = 10f;
+    public readonly NetworkVariable<int> Flares = new NetworkVariable<int>(3);
+
+    [Header("Yakın dövüş (herkes)")]
+    public float meleeDamage = 8f;
+    public float meleeRange = 2.8f;
+    public float meleeCooldown = 0.5f;
+    readonly Dictionary<ulong, float> nextMelee = new Dictionary<ulong, float>();
+    float nextFlare;
+
+    float nextFire;
+
+    public bool Reloading => ReloadLeft.Value > 0f;
+    public bool CanFire => Mag.Value > 0 && !Reloading && Time.time >= nextFire;
+
+    public override void OnNetworkSpawn()
+    {
+        Instance = this;
+        if (IsServer)
+        {
+            Mag.Value = magSize;
+            Reserve.Value = startReserve;
+            ReloadLeft.Value = 0f;
+            Flares.Value = maxFlares;
+        }
+    }
+
+    public override void OnNetworkDespawn()
+    {
+        if (Instance == this) Instance = null;
+    }
+
+    float lastReload;
+
+    void Update()
+    {
+        // Doldurma sesi (yerel Nişancı)
+        if (ReloadLeft.Value > 0f && lastReload <= 0f && RoleManager.LocalRole == PlayerRole.Nisanci) GameAudio.Play2D("reload", 0.8f);
+        lastReload = ReloadLeft.Value;
+
+        if (!IsServer || !IsSpawned || ReloadLeft.Value <= 0f) return;
+        float left = ReloadLeft.Value - Time.deltaTime;
+        if (left <= 0f)
+        {
+            int take = Mathf.Min(MagSize - Mag.Value, Reserve.Value);
+            Mag.Value += take;
+            Reserve.Value -= take;
+            ReloadLeft.Value = 0f;
+        }
+        else ReloadLeft.Value = left;
+    }
+
+    // ---------------- Sunucu işlemleri (oyuncu + bot) ----------------
+
+    public bool Shoot(Vector3 origin, Vector3 dir)
+    {
+        if (!IsServer || !CanFire) return false;
+        nextFire = Time.time + FireInterval;
+        Mag.Value--;
+
+        dir.Normalize();
+        Vector3 end = origin + dir * Range;
+        bool hitCreature = false;
+        if (Physics.Raycast(origin, dir, out var hit, Range, ~0, QueryTriggerInteraction.Ignore))
+        {
+            end = hit.point;
+            var c = hit.collider.GetComponentInParent<CreatureController>();
+            if (c != null)
+            {
+                c.TakeDamage(Damage);
+                hitCreature = true;
+            }
+        }
+        ShotFxRpc(TrainBody.ToLocal(origin), TrainBody.ToLocal(end), hitCreature);
+
+        if (Mag.Value == 0) StartReload();
+        return true;
+    }
+
+    public void StartReload()
+    {
+        if (!IsServer || Reloading || Mag.Value >= MagSize || Reserve.Value <= 0) return;
+        ReloadLeft.Value = ReloadTime;
+    }
+
+    public bool TakeAmmo()
+    {
+        if (!IsServer) return false;
+        bool any = false;
+        if (Reserve.Value < maxReserve)
+        {
+            Reserve.Value = Mathf.Min(maxReserve, Reserve.Value + crateAmount);
+            any = true;
+        }
+        if (Flares.Value < maxFlares)
+        {
+            Flares.Value++;
+            any = true;
+        }
+        return any;
+    }
+
+    /// <summary>Fişek: düştüğü yerin çevresindeki yaratıkları kaçırır, bir süre yenisi gelmez.</summary>
+    public bool FireFlare(Vector3 origin, Vector3 dir)
+    {
+        if (!IsServer || Flares.Value <= 0 || Time.time < nextFlare) return false;
+        nextFlare = Time.time + 1f;
+        Flares.Value--;
+
+        dir.Normalize();
+        Vector3 point = origin + dir * 25f;
+        if (Physics.Raycast(origin, dir, out var hit, 40f, ~0, QueryTriggerInteraction.Ignore)) point = hit.point;
+        point.y = Mathf.Max(0.2f, Mathf.Min(point.y, 1f));
+
+        int scared = 0;
+        foreach (var c in CreatureController.All.ToArray())
+        {
+            if (c == null || !c.IsAlive || c.IsGiant.Value) continue;
+            Vector3 cp = c.transform.position;
+            float dist = new Vector2(cp.x - point.x, cp.z - point.z).magnitude;
+            float radius = c.IsAttached.Value ? 8f : flareRadius;
+            if (dist < radius) { c.Flee(); scared++; }
+        }
+        CreatureDirector.Instance?.Pause(flarePause);
+        FlareFxRpc(point);
+        if (scared > 0) RoleManager.Instance?.Announce($"Fişek! {scared} yaratık sise kaçtı.");
+        return true;
+    }
+
+    /// <summary>Yakın dövüş (kürek/levye) — herkes. Bot da kullanır.</summary>
+    public bool Melee(Vector3 origin, Vector3 dir, ulong who)
+    {
+        if (!IsServer) return false;
+        if (nextMelee.TryGetValue(who, out float t) && Time.time < t) return false;
+        nextMelee[who] = Time.time + meleeCooldown;
+
+        if (Physics.Raycast(origin, dir.normalized, out var hit, meleeRange, ~0, QueryTriggerInteraction.Ignore))
+        {
+            var c = hit.collider.GetComponentInParent<CreatureController>();
+            if (c != null)
+            {
+                c.TakeDamage(meleeDamage);
+                SparkFxRpc(TrainBody.ToLocal(hit.point));
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // ---------------- Oyuncu RPC'leri ----------------
+
+    [Rpc(SendTo.Server)]
+    public void FireRpc(Vector3 origin, Vector3 dir, RpcParams rpcParams = default)
+    {
+        origin = TrainBody.ToWorld(origin); // istemci trenin ekseninde gönderir (gecikmede tren ilerlemiş olur)
+        ulong id = rpcParams.Receive.SenderClientId;
+        if (!RoleManager.CanAct(id, PlayerRole.Nisanci)) return;
+        var pc = PlayerController.FindByClient(id);
+        if (pc == null || (pc.transform.position - origin).sqrMagnitude > 9f) return; // basit doğrulama
+        Shoot(origin, dir);
+    }
+
+    [Rpc(SendTo.Server)]
+    public void FlareRpc(Vector3 origin, Vector3 dir, RpcParams rpcParams = default)
+    {
+        origin = TrainBody.ToWorld(origin); // istemci trenin ekseninde gönderir (gecikmede tren ilerlemiş olur)
+        ulong id = rpcParams.Receive.SenderClientId;
+        if (!RoleManager.CanAct(id, PlayerRole.Nisanci)) return;
+        var pc = PlayerController.FindByClient(id);
+        if (pc == null || (pc.transform.position - origin).sqrMagnitude > 9f) return;
+        FireFlare(origin, dir);
+    }
+
+    [Rpc(SendTo.Server)]
+    public void MeleeRpc(Vector3 origin, Vector3 dir, RpcParams rpcParams = default)
+    {
+        origin = TrainBody.ToWorld(origin); // istemci trenin ekseninde gönderir (gecikmede tren ilerlemiş olur)
+        if (!RoleManager.IsPlaying) return;
+        ulong id = rpcParams.Receive.SenderClientId;
+        var pc = PlayerController.FindByClient(id);
+        if (pc == null || (pc.transform.position - origin).sqrMagnitude > 9f) return;
+        Melee(origin, dir, id);
+    }
+
+    [Rpc(SendTo.Everyone)]
+    void FlareFxRpc(Vector3 point) => ShotFx.Flare(point);
+
+    [Rpc(SendTo.Everyone)]
+    void SparkFxRpc(Vector3 localPoint) => ShotFx.Spark(TrainBody.ToWorld(localPoint));
+
+    [Rpc(SendTo.Server)]
+    public void ReloadRpc(RpcParams rpcParams = default)
+    {
+        if (RoleManager.CanAct(rpcParams.Receive.SenderClientId, PlayerRole.Nisanci)) StartReload();
+    }
+
+    [Rpc(SendTo.Server)]
+    public void TakeAmmoRpc(RpcParams rpcParams = default)
+    {
+        if (RoleManager.CanAct(rpcParams.Receive.SenderClientId, PlayerRole.Nisanci)) TakeAmmo();
+    }
+
+    [Rpc(SendTo.Everyone)]
+    void ShotFxRpc(Vector3 from, Vector3 to, bool hit)
+    {
+        ShotFx.Spawn(TrainBody.ToWorld(from), TrainBody.ToWorld(to), hit);
+    }
+}
+
+/// <summary>Atış efekti: kısa iz çizgisi + namlu ışığı.</summary>
+public static class ShotFx
+{
+    static Material tracerMat, hitMat;
+
+    public static void Spawn(Vector3 from, Vector3 to, bool hit)
+    {
+        GameAudio.Play("gunshot", from);
+        EnsureMaterials();
+        Vector3 start = from + (to - from).normalized * 0.6f;
+        Vector3 delta = to - start;
+        float len = delta.magnitude;
+        if (len > 0.05f)
+        {
+            var tr = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            Object.Destroy(tr.GetComponent<Collider>());
+            tr.transform.position = start + delta * 0.5f;
+            tr.transform.rotation = Quaternion.LookRotation(delta);
+            tr.transform.localScale = new Vector3(0.025f, 0.025f, len);
+            tr.GetComponent<Renderer>().sharedMaterial = tracerMat;
+            RideTrain(tr.transform);
+            Object.Destroy(tr, 0.07f);
+        }
+
+        var flash = new GameObject("MuzzleFlash");
+        flash.transform.position = start;
+        var l = flash.AddComponent<Light>();
+        l.type = LightType.Point;
+        l.range = 6f;
+        l.intensity = 4f;
+        l.color = new Color(1f, 0.8f, 0.45f);
+        RideTrain(flash.transform);
+        Object.Destroy(flash, 0.06f);
+
+        if (hit)
+        {
+            var spark = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            Object.Destroy(spark.GetComponent<Collider>());
+            spark.transform.position = to;
+            spark.transform.localScale = Vector3.one * 0.25f;
+            spark.GetComponent<Renderer>().sharedMaterial = hitMat;
+            RideTrain(spark.transform);
+            Object.Destroy(spark, 0.12f);
+        }
+    }
+
+    /// <summary>
+    /// Atış izi / kıvılcım trenle birlikte gitsin: dünya sabit kalırsa hareket eden trende
+    /// iz bir anda geriye kayıyor ve mermi nişan alınan yerden arkaya gidiyormuş gibi görünüyordu.
+    /// </summary>
+    static void RideTrain(Transform t)
+    {
+        var tb = TrainBody.Instance;
+        if (tb != null) t.SetParent(tb.transform, true);
+    }
+
+    public static void Spark(Vector3 at)
+    {
+        GameAudio.Play("melee_hit", at);
+        EnsureMaterials();
+        var spark = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+        Object.Destroy(spark.GetComponent<Collider>());
+        spark.transform.position = at;
+        spark.transform.localScale = Vector3.one * 0.3f;
+        spark.GetComponent<Renderer>().sharedMaterial = hitMat;
+        RideTrain(spark.transform);
+        Object.Destroy(spark, 0.12f);
+    }
+
+    public static void Flare(Vector3 at)
+    {
+        GameAudio.Play("flare", at);
+        EnsureMaterials();
+        var go = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+        Object.Destroy(go.GetComponent<Collider>());
+        go.name = "Flare";
+        go.transform.position = at;
+        go.transform.localScale = Vector3.one * 0.35f;
+        go.GetComponent<Renderer>().sharedMaterial = hitMat;
+        var l = go.AddComponent<Light>();
+        l.type = LightType.Point;
+        l.color = new Color(1f, 0.25f, 0.15f);
+        l.range = 28f;
+        l.intensity = 6f;
+        go.AddComponent<GroundDrift>();
+        Object.Destroy(go, 12f);
+    }
+
+    static void EnsureMaterials()
+    {
+        if (tracerMat != null) return;
+        Material src = null;
+        var tb = TrainBody.Instance;
+        if (tb != null)
+        {
+            var r = tb.GetComponentInChildren<Renderer>();
+            if (r != null) src = r.sharedMaterial;
+        }
+        if (src == null) src = new Material(Shader.Find("Universal Render Pipeline/Lit"));
+
+        tracerMat = new Material(src);
+        tracerMat.SetColor("_BaseColor", new Color(1f, 0.85f, 0.5f));
+        tracerMat.EnableKeyword("_EMISSION");
+        tracerMat.SetColor("_EmissionColor", new Color(4f, 3f, 1.5f));
+
+        hitMat = new Material(src);
+        hitMat.SetColor("_BaseColor", new Color(0.6f, 0.05f, 0.05f));
+        hitMat.EnableKeyword("_EMISSION");
+        hitMat.SetColor("_EmissionColor", new Color(2.5f, 0.2f, 0.1f));
+    }
+}
+
