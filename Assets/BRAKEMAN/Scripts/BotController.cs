@@ -134,8 +134,7 @@ public class BotController : NetworkBehaviour
         if (carry != 0f && (climbing || TrainBody.IsInTrainVolume(transform.position)))
         {
             if (climbing) { transform.position += new Vector3(0f, 0f, carry); climbFrom.z += carry; climbTo.z += carry; }
-            else if (cc.enabled && Mathf.Abs(carry) < 3f) cc.Move(new Vector3(0f, 0f, carry));
-            else if (cc.enabled) { cc.enabled = false; transform.position += new Vector3(0f, 0f, carry); cc.enabled = true; }
+            else if (cc.enabled) { cc.enabled = false; transform.position += new Vector3(0f, 0f, carry); cc.enabled = true; } // çarpışmasız: pervaza takılmasın
             else transform.position += new Vector3(0f, 0f, carry);
             stuckRef.z += carry;
             engagePos.z += carry;
