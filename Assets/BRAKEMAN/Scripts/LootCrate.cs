@@ -43,8 +43,8 @@ public class LootCrate : Interactable
         baseScale = transform.localScale;
     }
 
-    void OnEnable() => All.Add(this);
-    void OnDisable() => All.Remove(this);
+    protected override void OnEnable() { base.OnEnable(); All.Add(this); }
+    protected override void OnDisable() { base.OnDisable(); All.Remove(this); }
 
     public static LootCrate NearestUnlooted(Station st, Vector3 from, float maxDist)
     {

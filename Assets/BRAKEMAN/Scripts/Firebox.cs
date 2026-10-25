@@ -3,6 +3,9 @@ using UnityEngine;
 /// <summary>Kazanın ocağı (Ateşçi). [E] elindeki kömürü at. Ateş arttıkça ışık parlar.</summary>
 public class Firebox : Interactable
 {
+    public override float AssistAngle => 34f;
+    public override float ProximityRadius => 2.0f;
+
     public static Firebox Instance { get; private set; }
 
     [Tooltip("Botun kömür atarken durduğu nokta.")]

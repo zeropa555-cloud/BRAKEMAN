@@ -11,8 +11,8 @@ public class RepairPanel : Interactable
 
     float nextTick;
 
-    void OnEnable() => All.Add(this);
-    void OnDisable() => All.Remove(this);
+    protected override void OnEnable() { base.OnEnable(); All.Add(this); }
+    protected override void OnDisable() { base.OnDisable(); All.Remove(this); }
 
     public static RepairPanel ForWagon(int index)
     {

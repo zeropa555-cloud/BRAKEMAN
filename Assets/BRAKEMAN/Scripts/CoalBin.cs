@@ -10,6 +10,9 @@ public class CoalBin : Interactable
 
     void Awake() => Instance = this;
 
+    public override float AssistAngle => 38f; // kabinde kömürlüğe aşağı yukarı bakmak yeter
+    public override float ProximityRadius => 2.4f; // sandığın her yerinden E
+
     void OnDestroy()
     {
         if (Instance == this) Instance = null;

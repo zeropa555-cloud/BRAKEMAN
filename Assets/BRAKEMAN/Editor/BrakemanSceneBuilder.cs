@@ -84,6 +84,7 @@ public static class BrakemanSceneBuilder
         UpgradePassengers();
         UpgradeWeapons();
         UpgradeCoal();
+        UpgradeCab();
         player = Load(PlayerPath);
         bot = Load(BotPath);
         creature = Load(CreaturePath);
@@ -1865,6 +1866,12 @@ public static class BrakemanSceneBuilder
             m.SetColor("_BaseColor", d.c);
             m.SetFloat("_Metallic", d.metal);
             m.SetFloat("_Smoothness", d.smooth);
+            if (d.name.Contains("Glow") || d.name == "FireDeep")
+            {
+                m.EnableKeyword("_EMISSION");
+                m.SetColor("_EmissionColor", d.c * (d.name == "FireDeep" ? 1.5f : 3.5f));
+                m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
+            }
             EditorUtility.SetDirty(m);
             var id = new AssetImporter.SourceAssetIdentifier(typeof(Material), d.name);
             if (!imp.GetExternalObjectMap().TryGetValue(id, out var cur) || cur != m) { imp.AddRemap(id, m); changed = true; }
@@ -1945,6 +1952,45 @@ public static class BrakemanSceneBuilder
         }
         finally { PrefabUtility.UnloadPrefabContents(broot); }
 
+        // Kömürlük: Blender'da yapılan ahşap kömür sandığı (kürek saplı) kutunun yerine
+        string bunkerPath = CoalDir + "/CoalBunker.fbx";
+        if (Load(bunkerPath) != null)
+        {
+            SetupImportMats(bunkerPath, new (string name, Color c, float metal, float smooth)[]
+            {
+                defs[0], defs[1], defs[2], defs[3], defs[4],
+                ("BinWood", new Color(0.3f, 0.18f, 0.1f), 0f, 0.2f),
+                ("BinWoodDark", new Color(0.19f, 0.11f, 0.06f), 0f, 0.15f),
+                ("Brass", new Color(0.78f, 0.6f, 0.28f), 0.95f, 0.65f),
+            }, "Coal");
+            var bunker = Load(bunkerPath);
+            var troot = PrefabUtility.LoadPrefabContents(TrainPath);
+            try
+            {
+                foreach (var cbin in troot.GetComponentsInChildren<CoalBin>(true))
+                {
+                    var t = cbin.transform;
+                    var par = t.parent;
+                    if (par.Find("Model_CoalBunker") != null) continue;
+                    var b = (GameObject)PrefabUtility.InstantiatePrefab(bunker);
+                    b.name = "Model_CoalBunker";
+                    b.transform.SetParent(par, false);
+                    b.transform.localPosition = t.localPosition - new Vector3(0f, t.localScale.y * 0.5f, 0f);
+                    // model 0.9 x 0.8 x 1.6, önü +x (koridor); kutu koridorun solundaysa olduğu gibi, sağındaysa çevir
+                    b.transform.localRotation = t.localPosition.x < 0f ? Quaternion.identity : Quaternion.Euler(0f, 180f, 0f);
+                    b.transform.localScale = new Vector3(t.localScale.x / 0.9f, t.localScale.y / 0.8f, t.localScale.z / 1.6f);
+                    foreach (var c in b.GetComponentsInChildren<Collider>(true)) Object.DestroyImmediate(c);
+                    var r = t.GetComponent<Renderer>();
+                    if (r != null) r.enabled = false;
+                    var oldPile = par.Find("Model_CoalPile");
+                    if (oldPile != null) oldPile.gameObject.SetActive(false);
+                }
+                PrefabUtility.SaveAsPrefabAsset(troot, TrainPath);
+            }
+            finally { PrefabUtility.UnloadPrefabContents(troot); }
+            pile = null; // yığın artık sandığın içinde
+        }
+
         // Kömürlük: düz siyah plaka yerine kömür yığını
         if (pile != null)
         {
@@ -1968,6 +2014,129 @@ public static class BrakemanSceneBuilder
             }
             finally { PrefabUtility.UnloadPrefabContents(troot); }
         }
+    }
+
+    // =====================================================================
+    // KABİN: Blender'da yapılan ocak, gaz kolu, makas kolu, buhar valfi ve kabin eşyaları
+    // (eski kutuların görüntüsü gizlenir, çarpışma ve etkileşim aynen kalır)
+    // =====================================================================
+    const string CabDir = RootDir + "/Art/Models/Cab";
+
+    static void HideRenderer(Transform t)
+    {
+        if (t == null) return;
+        var r = t.GetComponent<Renderer>();
+        if (r != null) r.enabled = false;
+    }
+
+    static GameObject AddModel(GameObject asset, Transform parent, string name, Vector3 pos, Quaternion rot, Vector3 scale)
+    {
+        var g = (GameObject)PrefabUtility.InstantiatePrefab(asset);
+        g.name = name;
+        g.transform.SetParent(parent, false);
+        g.transform.localPosition = pos;
+        g.transform.localRotation = rot;
+        g.transform.localScale = scale;
+        foreach (var c in g.GetComponentsInChildren<Collider>(true)) Object.DestroyImmediate(c);
+        return g;
+    }
+
+    static void UpgradeCab()
+    {
+        string[] names = { "Firebox", "LeverBase", "SwitchBase", "LeverHandle", "ValveWheel", "ValvePipe", "CabProps" };
+        if (Load($"{CabDir}/Firebox.fbx") == null) { Debug.LogWarning("BRAKEMAN: kabin modelleri yok (Blender'da cab.py çalıştır)."); return; }
+        var defs = new (string name, Color c, float metal, float smooth)[]
+        {
+            ("CastIron", new Color(0.1f, 0.1f, 0.11f), 0.7f, 0.45f),
+            ("Steel", new Color(0.42f, 0.41f, 0.4f), 0.9f, 0.6f),
+            ("Brass", new Color(0.78f, 0.6f, 0.28f), 0.95f, 0.65f),
+            ("RedPaint", new Color(0.55f, 0.1f, 0.06f), 0.2f, 0.5f),
+            ("FireGlow", new Color(1f, 0.5f, 0.15f), 0f, 0.5f),
+            ("FireDeep", new Color(0.8f, 0.2f, 0.04f), 0f, 0.4f),
+            ("GaugeFace", new Color(0.88f, 0.85f, 0.76f), 0f, 0.55f),
+            ("Glass", new Color(0.55f, 0.7f, 0.75f), 0f, 0.95f),
+            ("Water", new Color(0.18f, 0.38f, 0.5f), 0f, 0.9f),
+            ("Wood", new Color(0.33f, 0.17f, 0.08f), 0f, 0.45f),
+            ("SwitchGreen", new Color(0.1f, 0.3f, 0.14f), 0.3f, 0.5f),
+            ("WhitePaint", new Color(0.85f, 0.85f, 0.8f), 0f, 0.45f),
+            ("LanternGlow", new Color(1f, 0.82f, 0.5f), 0f, 0.7f),
+            ("Rust", new Color(0.36f, 0.16f, 0.07f), 0.3f, 0.15f),
+            ("Leather", new Color(0.28f, 0.15f, 0.08f), 0f, 0.3f),
+            ("BucketIron", new Color(0.17f, 0.15f, 0.14f), 0.65f, 0.45f),
+        };
+        var A = new Dictionary<string, GameObject>();
+        foreach (var n in names)
+        {
+            string path = $"{CabDir}/{n}.fbx";
+            if (Load(path) == null) continue;
+            SetupImportMats(path, defs, "Cab");
+            A[n] = Load(path);
+        }
+
+        var root = PrefabUtility.LoadPrefabContents(TrainPath);
+        try
+        {
+            // Ocak
+            foreach (var fb in root.GetComponentsInChildren<Firebox>(true))
+            {
+                var t = fb.transform;
+                if (!A.ContainsKey("Firebox") || t.parent.Find("Model_Firebox") != null) continue;
+                AddModel(A["Firebox"], t.parent, "Model_Firebox", t.localPosition - new Vector3(0f, t.localScale.y * 0.5f, 0f),
+                    Quaternion.identity, new Vector3(t.localScale.x / 1.3f, t.localScale.y / 1.2f, t.localScale.z / 0.7f));
+                HideRenderer(t);
+                HideRenderer(t.parent.Find("FireGlow"));
+            }
+            // Gaz kolu
+            foreach (var tl in root.GetComponentsInChildren<TrainLever>(true))
+            {
+                if (!A.ContainsKey("LeverBase") || tl.transform.Find("Model_LeverBase") != null) continue;
+                AddModel(A["LeverBase"], tl.transform, "Model_LeverBase", Vector3.zero, Quaternion.identity, Vector3.one);
+                HideRenderer(tl.transform.Find("Base"));
+                if (tl.handle != null && A.ContainsKey("LeverHandle"))
+                {
+                    AddModel(A["LeverHandle"], tl.handle, "Model_LeverHandle", Vector3.zero, Quaternion.identity, Vector3.one);
+                    HideRenderer(tl.handle.Find("Handle"));
+                    HideRenderer(tl.handle.Find("Knob"));
+                }
+            }
+            // Makas kolu
+            foreach (var sl in root.GetComponentsInChildren<SwitchLever>(true))
+            {
+                if (!A.ContainsKey("SwitchBase") || sl.transform.Find("Model_SwitchBase") != null) continue;
+                AddModel(A["SwitchBase"], sl.transform, "Model_SwitchBase", Vector3.zero, Quaternion.identity, Vector3.one);
+                HideRenderer(sl.transform.Find("Base"));
+                if (sl.handle != null && A.ContainsKey("LeverHandle"))
+                {
+                    AddModel(A["LeverHandle"], sl.handle, "Model_LeverHandle", Vector3.zero, Quaternion.identity, Vector3.one);
+                    HideRenderer(sl.handle.Find("Handle"));
+                    HideRenderer(sl.handle.Find("Knob"));
+                }
+            }
+            // Buhar valfi: çark dönen bir tutucuya, boru sabit
+            foreach (var v in root.GetComponentsInChildren<SteamValve>(true))
+            {
+                if (!A.ContainsKey("ValveWheel") || v.transform.Find("WheelModel") != null || v.wheel == null) continue;
+                var holder = new GameObject("WheelModel").transform;
+                holder.SetParent(v.transform, false);
+                holder.localPosition = v.wheel.localPosition;
+                holder.localRotation = v.wheel.localRotation;
+                AddModel(A["ValveWheel"], holder, "Model_ValveWheel", Vector3.zero, Quaternion.identity, Vector3.one);
+                foreach (var r in v.wheel.GetComponentsInChildren<Renderer>(true)) r.enabled = false;
+                HideRenderer(v.transform.Find("Pipe"));
+                if (A.ContainsKey("ValvePipe"))
+                    AddModel(A["ValvePipe"], v.transform, "Model_ValvePipe", Vector3.zero, Quaternion.identity, Vector3.one);
+                v.wheel = holder;
+            }
+            // Kabin eşyaları (lokomotif yerel koordinatında) + fener ışığı
+            var loco = root.GetComponentInChildren<Firebox>(true)?.transform.parent;
+            if (loco != null && A.ContainsKey("CabProps") && loco.Find("Model_CabProps") == null)
+            {
+                var props = AddModel(A["CabProps"], loco, "Model_CabProps", Vector3.zero, Quaternion.identity, Vector3.one);
+                PointLight(props.transform, new Vector3(1.25f, FloorY + 1.52f, -4.6f), new Color(1f, 0.75f, 0.45f), 5f, 1.1f);
+            }
+            PrefabUtility.SaveAsPrefabAsset(root, TrainPath);
+        }
+        finally { PrefabUtility.UnloadPrefabContents(root); }
     }
 
     static T Ensure<T>(GameObject go) where T : Component

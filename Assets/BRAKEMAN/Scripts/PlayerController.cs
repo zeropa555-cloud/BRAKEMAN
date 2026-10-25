@@ -254,14 +254,16 @@ public class PlayerController : NetworkBehaviour
         Vector3 velocity = move + Vector3.up * verticalVelocity;
         // Trendeysen (ya da trenden zıpladıysan / merdivendeysen) tren seni taşır; yerdeysen dünya sabit
         Vector3 carry = lastGroundWasTrain ? new Vector3(0f, 0f, TrainBody.DeltaZ) : Vector3.zero;
-        if (Mathf.Abs(carry.z) > 3f)
-        {   // büyük sıçrama (yeni maç / tren geri alındı): çarpışmadan ışınla
+        if (carry.z != 0f)
+        {
+            // Trenin taşıması çarpışmasız uygulanır: tren ve her şey zaten aynı miktar ilerledi.
+            // Eskiden cc.Move ile itiliyordu; hızlıyken (karede ~30 cm) kapı pervazına, duvar köşesine,
+            // vagon arası geçişe sürtüp takılıyordun.
             cc.enabled = false;
             transform.position += carry;
             cc.enabled = true;
-            carry = Vector3.zero;
         }
-        cc.Move(velocity * dt + carry);
+        cc.Move(velocity * dt);
     }
 
     /// <summary>Trende değilsen dünya seni geriye sürükler.</summary>
@@ -339,6 +341,23 @@ public class PlayerController : NetworkBehaviour
         if (holding && stickyTarget != null && stickyTarget.enabled && InCone(stickyTarget, origin, fwd, 40f, interactRange + 0.8f))
             return stickyTarget;
 
+        // 2b) Yakınlık: kömürlük / ocak gibi büyük şeylerin yanındayken ona bakıyorsan, her yerinden seçilir
+        Interactable near = null;
+        float nearScore = float.MaxValue;
+        foreach (var px in Interactable.Proximity)
+        {
+            if (px == null || !px.enabled) continue;
+            var col = px.GetComponent<Collider>();
+            Vector3 closest = col != null ? col.ClosestPoint(origin) : px.transform.position;
+            Vector3 center = col != null ? col.bounds.center : px.transform.position;
+            Vector3 flat = closest - origin; flat.y = 0f;
+            if (flat.magnitude > px.ProximityRadius) continue;
+            // bakış yönü nesnenin herhangi bir yerine (en yakın nokta ya da merkez) yakın mı
+            float ang = Mathf.Min(Vector3.Angle(fwd, closest - origin), Vector3.Angle(fwd, center - origin));
+            if (ang > 55f) continue;
+            if (ang < nearScore) { nearScore = ang; near = px; }
+        }
+
         // 3) Nişan yardımı: yakındaki nesnelerden açıca en yakını
         Interactable best = null;
         float bestScore = float.MaxValue;
@@ -352,7 +371,7 @@ public class PlayerController : NetworkBehaviour
             float dist = to.magnitude;
             if (dist < 0.05f) continue;
             float ang = Vector3.Angle(fwd, to);
-            float limit = Mathf.Lerp(26f, 13f, Mathf.Clamp01(dist / interactRange));
+            float limit = Mathf.Max(Mathf.Lerp(26f, 13f, Mathf.Clamp01(dist / interactRange)), it.AssistAngle);
             if (ang > limit) continue;
             // arada duvar var mı?
             if (Physics.Raycast(origin, to / dist, out var block, dist, ~0, QueryTriggerInteraction.Ignore)
@@ -362,7 +381,9 @@ public class PlayerController : NetworkBehaviour
             float score = ang + dist * 2f;
             if (score < bestScore) { bestScore = score; best = it; }
         }
-        return best;
+        // Nişan yardımı bir şey bulduysa ve yakınlık hedefinden daha iyi hizadaysa onu, yoksa yakınlık hedefini seç
+        if (best != null && (near == null || bestScore < nearScore)) return best;
+        return near != null ? near : best;
     }
 
     /// <summary>
