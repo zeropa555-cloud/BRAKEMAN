@@ -232,6 +232,7 @@ MonoBehaviour:
   coalModel: {fileID: 919132149155446097, guid: af575d41024e27a46a3151cd90450c20, type: 3}
   rifleViewPos: {x: 0.16, y: -0.16, z: 0.3}
   rifleViewEuler: {x: 0, y: -2, z: 0}
+  handModel: {fileID: 919132149155446097, guid: e1796ca124a63134a995534dc39053cf, type: 3}
   shovelModel: {fileID: 919132149155446097, guid: fa955fe7f31e38848867dd572f4c9cb3, type: 3}
   wrenchModel: {fileID: 919132149155446097, guid: 31077ee2572e1e643917cba304e7e2c5, type: 3}
   crowbarModel: {fileID: 919132149155446097, guid: 43a6bf6543acdf4489b0618c1f2976ca, type: 3}
