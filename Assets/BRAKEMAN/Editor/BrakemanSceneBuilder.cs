@@ -3077,8 +3077,15 @@ public static class BrakemanSceneBuilder
             if (A.TryGetValue("Ext_Ladder", out var lad))
                 foreach (var l in root.GetComponentsInChildren<Ladder>(true))
                 {
-                    if (l.transform.Find("Model_Ladder") != null) continue;
-                    AddModel(lad, l.transform, "Model_Ladder", Vector3.zero, Quaternion.identity, Vector3.one);
+                    // lokomotif kabininin çatısı vagonlardan ~30 cm yüksek: merdiven modeli de o kadar yukarıda
+                    bool cab = l.GetComponentInParent<Wagon>() == null;
+                    var have = l.transform.Find("Model_Ladder");
+                    if (have != null)
+                    {
+                        if (cab && have.localPosition.y < 0.01f) have.localPosition = new Vector3(0f, 0.3f, 0f);
+                        continue;
+                    }
+                    AddModel(lad, l.transform, "Model_Ladder", new Vector3(0f, cab ? 0.3f : 0f, 0f), Quaternion.identity, Vector3.one);
                     HideRenderers(l.transform, "Rail", "Rung");
                 }
 

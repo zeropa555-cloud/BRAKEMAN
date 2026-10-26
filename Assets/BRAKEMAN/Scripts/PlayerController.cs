@@ -292,18 +292,20 @@ public class PlayerController : NetworkBehaviour
             return;
         }
 
-        var lad = LadderAt();
+        var lad = Time.time < ladderIgnoreUntil ? null : LadderAt();   // çatıya yeni çıktıysan bir an merdiveni yok say
         bool ladder = lad != null;
         climbingNow = false;
         if (ladder)
         {
             Vector3 lp = lad.transform.position;
-            float top = TrainPosts.RoofTop;
+            Vector3 exit = lad.TopExit;
+            float top = exit.y - 0.05f;          // bu merdivenin çatısı (kabin çatısı daha yüksek)
             Vector3 p0 = transform.position;
             // çatıdan merdivene doğru yürüyorsa aşağı in
             if (grounded && p0.y > top - 0.3f && Vector3.Dot(move, Vector3.back) > 0.5f)
             {
                 StartMantle(new Vector3(lp.x, top - 0.75f, lp.z - 0.45f), false);
+                ladderIgnoreUntil = 0f;
                 return;
             }
             if (!(grounded && input.y <= 0f) && p0.y < top + 0.2f)
@@ -317,7 +319,8 @@ public class PlayerController : NetworkBehaviour
                 // tepeye geldin: çatıya çık
                 if (input.y > 0f && p0.y > top - 0.35f)
                 {
-                    StartMantle(new Vector3(lp.x, top + 0.05f, lp.z + 0.75f), true);
+                    StartMantle(exit, true);
+                    ladderIgnoreUntil = Time.time + 1.2f;
                     return;
                 }
             }
@@ -377,6 +380,7 @@ public class PlayerController : NetworkBehaviour
         NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
     public bool ClimbingLocal => climbingNow;
     bool climbingNow, mantleUp;
+    float ladderIgnoreUntil;
     float mantleT = 1f;
     Vector3 mantleFrom, mantleTo;
     float climbPhase;
