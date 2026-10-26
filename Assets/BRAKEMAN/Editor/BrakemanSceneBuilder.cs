@@ -86,6 +86,8 @@ public static class BrakemanSceneBuilder
         UpgradeGear();
         UpgradeCoal();
         UpgradeCab();
+        UpgradeCabShell();
+        UpgradeWagonShell();
         player = Load(PlayerPath);
         bot = Load(BotPath);
         creature = Load(CreaturePath);
@@ -1315,6 +1317,341 @@ public static class BrakemanSceneBuilder
         if (bone != null) bone.rotation = Quaternion.AngleAxis(deg, axis) * bone.rotation;
     }
 
+    const string PassengerGearDir = CharDir + "/PassengerGear";
+    const string PassengerPropDir = ArtDir + "/Models/Passenger";
+
+    static readonly (string name, Color c, float metal, float smooth)[] PassengerMatDefs =
+    {
+        ("PWoolMustard", new Color(0.5f, 0.36f, 0.1f), 0f, 0.08f),
+        ("PWoolWine", new Color(0.38f, 0.08f, 0.1f), 0f, 0.08f),
+        ("PWoolMoss", new Color(0.2f, 0.26f, 0.13f), 0f, 0.08f),
+        ("PWoolSlate", new Color(0.2f, 0.23f, 0.28f), 0f, 0.08f),
+        ("PFelt", new Color(0.09f, 0.08f, 0.08f), 0f, 0.15f),
+        ("PBandage", new Color(0.75f, 0.71f, 0.62f), 0f, 0.1f),
+        ("PBlood", new Color(0.4f, 0.04f, 0.04f), 0f, 0.4f),
+        ("PPaper", new Color(0.72f, 0.66f, 0.5f), 0f, 0.1f),
+        ("PLeather", new Color(0.3f, 0.16f, 0.08f), 0f, 0.4f),
+        ("PLeatherDark", new Color(0.13f, 0.08f, 0.05f), 0f, 0.35f),
+        ("PBrass", new Color(0.72f, 0.55f, 0.25f), 0.9f, 0.6f),
+        ("PCloth", new Color(0.42f, 0.35f, 0.24f), 0f, 0.05f),
+        ("PPatch", new Color(0.28f, 0.3f, 0.38f), 0f, 0.05f),
+        ("PFur", new Color(0.45f, 0.28f, 0.14f), 0f, 0.05f),
+        ("PButton", new Color(0.03f, 0.03f, 0.03f), 0.2f, 0.7f),
+        ("PWicker", new Color(0.5f, 0.35f, 0.17f), 0f, 0.15f),
+        ("PMetal", new Color(0.2f, 0.2f, 0.22f), 0.8f, 0.5f),
+        ("PGlow", new Color(1f, 0.7f, 0.35f), 0f, 0.7f),
+        ("PBird", new Color(0.85f, 0.68f, 0.18f), 0f, 0.3f),
+    };
+
+    /// <summary>Yolcuya göçmen eşyaları: kafaya bir şey (çoğu zaman), bazen atkı, bazen etiket/çanta/battaniye.</summary>
+    static void AttachPassengerGear(Transform inst, string charName, System.Random rng)
+    {
+        string fbx = $"{PassengerGearDir}/PGear_{charName}.fbx";
+        if (Load(fbx) == null) return;
+        SetupImportMats(fbx, PassengerMatDefs, "Passenger");
+        var asset = Load(fbx);
+        var J = ReadGearBones(System.IO.Path.Combine(Application.dataPath, $"BRAKEMAN/Art/Characters/PassengerGear/PGear_{charName}.json"));
+
+        string[] heads = { "cap", "beanie", "bowler", "hood", "bandage" };
+        var keep = new HashSet<string>();
+        bool ownHat = charName == "OldClassy_Male";   // kendi şapkası var
+        double hr = rng.NextDouble();
+        if (!ownHat && hr < 0.75) keep.Add(heads[rng.Next(heads.Length)]);
+        else if (ownHat && hr < 0.3) keep.Add("bandage");
+        if (rng.NextDouble() < 0.4) keep.Add("muffler");
+        double b = rng.NextDouble();
+        if (b < 0.35) keep.Add("tag"); else if (b < 0.6) keep.Add("satchel"); else if (b < 0.8 && !keep.Contains("muffler")) keep.Add("shawl");
+        if (keep.Count == 0) keep.Add("tag");
+
+        var smr = inst.GetComponentInChildren<SkinnedMeshRenderer>(true);
+        var saved = new List<(Transform t, Vector3 p, Quaternion r)>();
+        if (smr != null && smr.sharedMesh != null && smr.bones != null && smr.sharedMesh.bindposes.Length == smr.bones.Length)
+        {
+            var order = new List<int>();
+            for (int i = 0; i < smr.bones.Length; i++) if (smr.bones[i] != null) order.Add(i);
+            int Depth(Transform t) { int d = 0; while (t != null) { d++; t = t.parent; } return d; }
+            order.Sort((x, y) => Depth(smr.bones[x]).CompareTo(Depth(smr.bones[y])));
+            foreach (int i in order) saved.Add((smr.bones[i], smr.bones[i].localPosition, smr.bones[i].localRotation));
+            foreach (int i in order)
+            {
+                Matrix4x4 mm = smr.transform.localToWorldMatrix * smr.sharedMesh.bindposes[i].inverse;
+                smr.bones[i].SetPositionAndRotation(mm.GetColumn(3), mm.rotation);
+            }
+        }
+        try
+        {
+            Transform hips = FindBone(inst, "Hips"), head = FindBone(inst, "Head"), fl = FindBone(inst, "Fist.L"), fr = FindBone(inst, "Fist.R");
+            if (hips == null || head == null || fl == null || fr == null || !J.ContainsKey("Hips") || !J.ContainsKey("Head")
+                || !J.ContainsKey("Fist.L") || !J.ContainsKey("Fist.R")) return;
+            Vector3 hj = J["Hips"], tj = J["Head"];
+            float sc = (head.position - hips.position).magnitude / Mathf.Max(1e-5f, (tj - hj).magnitude);
+            Quaternion Frame(Vector3 h, Vector3 t, Vector3 l, Vector3 r)
+            {
+                Vector3 up = (t - h).normalized;
+                Vector3 lat = Vector3.ProjectOnPlane(r - l, up).normalized;
+                return Quaternion.LookRotation(Vector3.Cross(lat, up), up);
+            }
+            Quaternion R = Frame(hips.position, head.position, fl.position, fr.position) * Quaternion.Inverse(Frame(hj, tj, J["Fist.L"], J["Fist.R"]));
+
+            var gear = (GameObject)PrefabUtility.InstantiatePrefab(asset);
+            PrefabUtility.UnpackPrefabInstance(gear, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
+            gear.transform.SetParent(inst, false);
+            gear.transform.rotation = R;
+            gear.transform.localScale = Vector3.one * (sc / Mathf.Max(1e-5f, inst.lossyScale.x));
+            gear.transform.position = hips.position - R * (hj * sc);
+            foreach (var c in gear.GetComponentsInChildren<Collider>(true)) Object.DestroyImmediate(c);
+
+            var parts = new List<Transform>();
+            foreach (Transform c in gear.transform) parts.Add(c);
+            foreach (var p in parts)
+            {
+                var seg = p.name.Split(new[] { "__" }, System.StringSplitOptions.None);
+                if (seg.Length < 3) continue;
+                int us = seg[2].LastIndexOf('_');
+                string key = us > 0 ? seg[2].Substring(0, us) : seg[2];
+                if (!keep.Contains(key)) continue;
+                var bone = FindBone(inst, seg[1]);
+                p.SetParent(bone != null ? bone : inst, true);
+                foreach (var r in p.GetComponentsInChildren<Renderer>(true)) r.shadowCastingMode = ShadowCastingMode.On;
+            }
+            Object.DestroyImmediate(gear);
+        }
+        finally
+        {
+            foreach (var sv in saved) { sv.t.localPosition = sv.p; sv.t.localRotation = sv.r; }
+        }
+    }
+
+    /// <summary>
+    /// Pozlanmış karakterin mesh'ini pişirip oturak kutusunun içinde kalan köşelere bakar:
+    /// uyluk/kalça oturağa gömülüyse yolcu yukarı alınır, baldır/ayak gömülüyse diz açılır.
+    /// Oturak kutusu (vagon yerel): duvardan uzaklık 0.74..1.35, yükseklik zemin..oturak üstü.
+    /// </summary>
+    static void FixLegsByMesh(Wagon w, GameObject go, float side, Vector3 right, float seatTop, System.Action snapFeet)
+    {
+        var smr = go.GetComponentInChildren<SkinnedMeshRenderer>(true);
+        if (smr == null || smr.sharedMesh == null || smr.bones == null) return;
+        var bw = smr.sharedMesh.boneWeights;
+        if (bw == null || bw.Length != smr.sharedMesh.vertexCount) return;
+
+        // her köşenin baskın kemiği
+        var cls = new int[bw.Length]; // 0 diğer, 1 uyluk/kalça, 2 sol baldır+ayak, 3 sağ baldır+ayak
+        for (int i = 0; i < bw.Length; i++)
+        {
+            int bi = bw[i].boneIndex0;
+            var b = bi >= 0 && bi < smr.bones.Length ? smr.bones[bi] : null;
+            string n = b != null ? b.name : "";
+            if (n.StartsWith("UpperLeg") || n == "Hips") cls[i] = 1;
+            else if (n == "LowerLeg.L" || n.StartsWith("Foot.L") || n.StartsWith("Toe.L")) cls[i] = 2;
+            else if (n == "LowerLeg.R" || n.StartsWith("Foot.R") || n.StartsWith("Toe.R")) cls[i] = 3;
+        }
+        var baked = new Mesh();
+        var wt = w.transform;
+        const float front = 0.74f;
+
+        Vector3[] Bake()
+        {
+            snapFeet?.Invoke();
+            smr.BakeMesh(baked, true);
+            var v = baked.vertices;
+            var m = Matrix4x4.TRS(smr.transform.position, smr.transform.rotation, Vector3.one);
+            for (int i = 0; i < v.Length; i++) v[i] = wt.InverseTransformPoint(m.MultiplyPoint3x4(v[i]));
+            return v; // vagon yerel
+        }
+
+        // 1) kalça/uyluk oturağın içindeyse yukarı al
+        var verts = Bake();
+        float sink = 0f;
+        for (int i = 0; i < verts.Length; i++)
+            if (cls[i] == 1 && side * verts[i].x > front + 0.03f && side * verts[i].x < 1.2f)
+                sink = Mathf.Max(sink, seatTop - verts[i].y);
+        if (sink > 0f) go.transform.position += wt.up * Mathf.Min(sink + 0.005f, 0.08f);
+
+        // 2) baldır/ayak oturağın önüne gömülüyse: önce yolcuyu kenara doğru kaydır (bacaklar doğal sarkar),
+        //    kalça oturakta kalsın diye en fazla 0.3 m; yetmezse dizleri biraz (en fazla 25°) aç.
+        Vector3 aisleW = wt.TransformDirection(new Vector3(-side, 0f, 0f)).normalized;
+        float shifted = 0f, cap = 0.3f;
+        var uL = FindBone(go.transform, "UpperLeg.L"); var uR = FindBone(go.transform, "UpperLeg.R");
+        if (uL != null && uR != null)   // kalça ekseni oturak ön kenarına 0.12 m'den fazla yaklaşmasın
+            cap = Mathf.Clamp(side * wt.InverseTransformPoint((uL.position + uR.position) * 0.5f).x - (front + 0.12f), 0f, 0.3f);
+        float Need()
+        {
+            var v = Bake();
+            float n = 0f;
+            for (int i = 0; i < v.Length; i++)
+                if ((cls[i] == 2 || cls[i] == 3) && v[i].y < seatTop - 0.005f && v[i].y > FloorY + 0.01f)
+                    n = Mathf.Max(n, side * v[i].x - (front - 0.015f));
+            return n;
+        }
+        for (int it = 0; it < 4; it++)
+        {
+            float n = Need();
+            if (n <= 0.002f || shifted >= cap) break;
+            float d = Mathf.Min(n, cap - shifted);
+            go.transform.position += aisleW * d;
+            shifted += d;
+        }
+        var loL = FindBone(go.transform, "LowerLeg.L"); var loR = FindBone(go.transform, "LowerLeg.R");
+        for (int it = 0; it < 5 && Need() > 0.002f; it++)
+        {
+            Bend(loL, right, -5f);
+            Bend(loR, right, -5f);
+        }
+        Object.DestroyImmediate(baked);
+    }
+
+    // =====================================================================
+    // YOLCU POZU: sahnede elle ayarladığın bir yolcunun duruşunu kaydedip hepsine uygula
+    // =====================================================================
+    [System.Serializable] class PoseBone { public string name; public Vector3 pos; public Quaternion rot; }
+    [System.Serializable] class PassengerPose { public Vector3 modelPos; public Quaternion modelRot; public List<PoseBone> bones = new List<PoseBone>(); }
+
+    static string PassengerPosePath => System.IO.Path.Combine(Application.dataPath, "BRAKEMAN/Settings/PassengerPose.json");
+
+    static PassengerPose LoadPassengerPose()
+    {
+        if (!System.IO.File.Exists(PassengerPosePath)) return null;
+        var p = JsonUtility.FromJson<PassengerPose>(System.IO.File.ReadAllText(PassengerPosePath));
+        return p != null && p.bones != null && p.bones.Count > 0 ? p : null;
+    }
+
+    static bool IsIkTarget(string n) => n.StartsWith("Foot.") || n.StartsWith("PoleTarget.");
+
+    static Transform PassengerModel(Transform passenger)
+    {
+        var ms = passenger.Find("ModelSeat");
+        return ms != null && ms.childCount > 0 ? ms.GetChild(0) : null;
+    }
+
+    /// <summary>Yolcunun standart oturma çerçevesi: bankta (x=±1, zemin), yüzü koridora. Elle kaydırılmış olsa da aynı.</summary>
+    static Matrix4x4 SeatFrame(Transform passenger)
+    {
+        var wt = passenger.parent;
+        float side = Mathf.Sign(passenger.localPosition.x);
+        if (side == 0f) side = 1f;
+        Vector3 lp = new Vector3(side * 1.0f, FloorY, passenger.localPosition.z);
+        Quaternion lr = Quaternion.Euler(0f, side > 0f ? -90f : 90f, 0f);
+        return wt != null ? Matrix4x4.TRS(wt.TransformPoint(lp), wt.rotation * lr, Vector3.one) : Matrix4x4.TRS(lp, lr, Vector3.one);
+    }
+
+    static void ApplyPassengerPose(Transform passenger, Transform inst, PassengerPose p)
+    {
+        var f = SeatFrame(passenger);   // yolcunun kendi kaydırması değil, bankın standart yeri esas
+        inst.SetPositionAndRotation(f.MultiplyPoint3x4(p.modelPos), f.rotation * p.modelRot);
+        var arm = FindBone(inst, "CharacterArmature");
+        if (arm == null) return;
+        var map = new Dictionary<string, Transform>();
+        foreach (var t in arm.GetComponentsInChildren<Transform>(true))
+            if (!t.name.StartsWith("G__") && !map.ContainsKey(t.name)) map[t.name] = t;
+        foreach (var b in p.bones)
+        {
+            if (!map.TryGetValue(b.name, out var t)) continue;
+            t.localRotation = b.rot;
+            if (IsIkTarget(b.name)) t.localPosition = b.pos;   // ayak/diz hedefleri yer olarak da kopyalanır
+        }
+    }
+
+    [MenuItem("BRAKEMAN/Yolcu Pozunu Herkese Uygula", priority = 20)]
+    static void CopyPassengerPoseToAll()
+    {
+        // örnek: seçili yolcu (ya da içindeki bir kemik), yoksa sahnede "Passenger benim"
+        Transform refP = null;
+        for (var t = Selection.activeTransform; t != null; t = t.parent)
+            if (t.name.StartsWith("Passenger")) { refP = t; break; }
+        if (refP == null)
+            foreach (var t in Object.FindObjectsByType<Transform>(FindObjectsInactive.Include))
+                if (t.name == "Passenger benim") { refP = t; break; }
+        var inst = refP != null ? PassengerModel(refP) : null;
+        var arm = inst != null ? FindBone(inst, "CharacterArmature") : null;
+        if (arm == null)
+        {
+            EditorUtility.DisplayDialog("BRAKEMAN", "Örnek yolcu bulunamadı. Hierarchy'de ayarladığın yolcuyu seç (ya da adı \"Passenger benim\" olsun) ve tekrar dene.", "Tamam");
+            return;
+        }
+
+        var pose = new PassengerPose
+        {
+            // oturma yeri dahil: örnek yolcuyu (Passenger'ı) kaydırdıysan o kayma da kopyalanır
+            modelPos = SeatFrame(refP).inverse.MultiplyPoint3x4(inst.position),
+            modelRot = Quaternion.Inverse(SeatFrame(refP).rotation) * inst.rotation,
+        };
+        foreach (var t in arm.GetComponentsInChildren<Transform>(true))
+            if (!t.name.StartsWith("G__")) pose.bones.Add(new PoseBone { name = t.name, pos = t.localPosition, rot = t.localRotation });
+        System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(PassengerPosePath));
+        System.IO.File.WriteAllText(PassengerPosePath, JsonUtility.ToJson(pose, true));
+
+        // Tren prefabındaki bütün yolculara uygula
+        int n = 0;
+        var root = PrefabUtility.LoadPrefabContents(TrainPath);
+        try
+        {
+            foreach (var w in root.GetComponentsInChildren<Wagon>(true))
+                foreach (Transform c in w.transform)
+                {
+                    if (!c.name.StartsWith("Passenger")) continue;
+                    var mi = PassengerModel(c);
+                    if (mi == null) continue;
+                    ApplyPassengerPose(c, mi, pose);
+                    n++;
+                }
+            PrefabUtility.SaveAsPrefabAsset(root, TrainPath);
+        }
+        finally { PrefabUtility.UnloadPrefabContents(root); }
+
+        // sahnedeki trende de (prefab üstüne elle değişiklik varsa diye) doğrudan uygula
+        foreach (var w in Object.FindObjectsByType<Wagon>(FindObjectsInactive.Include))
+            foreach (Transform c in w.transform)
+            {
+                if (!c.name.StartsWith("Passenger") || c == refP) continue;
+                var mi = PassengerModel(c);
+                if (mi == null) continue;
+                Undo.RegisterFullObjectHierarchyUndo(mi.gameObject, "Yolcu pozu");
+                ApplyPassengerPose(c, mi, pose);
+            }
+        AssetDatabase.Refresh();
+        Debug.Log($"BRAKEMAN: yolcu pozu kaydedildi ve {n} yolcuya uygulandı ({refP.name} örnek alındı). Sahneyi Kur da artık bu pozu kullanır.");
+    }
+
+    static void PlacePassengerProp(Wagon w, Transform seat, float side, System.Random rng)
+    {
+        if (rng.NextDouble() > 0.65) return;
+        string[] under = { "Prop_Suitcase", "Prop_Bundle" };
+        string[] beside = { "Prop_Teddy", "Prop_Lantern", "Prop_Basket", "Prop_Birdcage", "Prop_Bundle" };
+        bool onFloor = rng.NextDouble() < 0.4;
+        string name = onFloor ? under[rng.Next(under.Length)] : beside[rng.Next(beside.Length)];
+        string path = $"{PassengerPropDir}/{name}.fbx";
+        if (Load(path) == null) return;
+        SetupImportMats(path, PassengerMatDefs, "Passenger");
+
+        // yolcunun oturduğu bankın merkezi
+        float pz = seat.localPosition.z, bz = pz;
+        float best = float.MaxValue;
+        foreach (Transform c in w.transform)
+            if (c.name == "Bench" && Mathf.Sign(c.localPosition.x) == side && Mathf.Abs(c.localPosition.z - pz) < best)
+            { best = Mathf.Abs(c.localPosition.z - pz); bz = c.localPosition.z; }
+
+        Vector3 lp;
+        if (onFloor)
+            lp = new Vector3(side * 1.02f, FloorY + 0.005f, bz + (float)(rng.NextDouble() - 0.5) * 0.4f);
+        else
+        {
+            float dz = pz >= bz ? -0.42f : 0.42f;                // yolcunun boş tarafı
+            lp = new Vector3(side * 1.0f, FloorY + 0.5f, Mathf.Clamp(pz + dz, bz - 0.5f, bz + 0.5f));
+        }
+        float yaw = (side > 0f ? 0f : 180f) + (float)(rng.NextDouble() - 0.5) * (onFloor ? 20f : 40f);
+        var g = AddModel(Load(path), seat, "PropModel", Vector3.zero, Quaternion.identity, Vector3.one);
+        g.transform.position = w.transform.TransformPoint(lp);
+        g.transform.rotation = w.transform.rotation * Quaternion.Euler(0f, yaw, 0f);
+        if (name == "Prop_Lantern")
+        {
+            var l = new GameObject("Glow").AddComponent<Light>();
+            l.transform.SetParent(g.transform, false);
+            l.transform.localPosition = new Vector3(0f, 0.12f, 0f);
+            l.type = LightType.Point; l.range = 1.6f; l.intensity = 0.8f; l.color = new Color(1f, 0.7f, 0.38f);
+            l.shadows = LightShadows.None;
+        }
+    }
+
     static void UpgradePassengers()
     {
         if (AssetDatabase.LoadAssetAtPath<GameObject>(UacpAnimSource) == null) return;
@@ -1338,6 +1675,13 @@ public static class BrakemanSceneBuilder
                     var old = seat.Find("ModelSit"); // ilk sürüm ters bakıyordu: yeniden kur
                     if (old != null) Object.DestroyImmediate(old.gameObject);
                     var done = seat.Find("ModelSeat");
+                    var oldIdle = done != null ? done.GetComponent<PassengerIdle>() : null;
+                    if (done != null && (oldIdle == null || oldIdle.buildVersion < PassengerIdle.CurrentBuild))
+                    {
+                        // eski sürüm (hareketsiz, bacaklar bankın içinde): yeniden kur
+                        Object.DestroyImmediate(done.gameObject);
+                        done = null;
+                    }
                     if (done != null)
                     {
                         // yapılmış: yeri/pozu elle ayarın korunur, sadece renkler yeniden
@@ -1349,7 +1693,7 @@ public static class BrakemanSceneBuilder
                         }
                         continue;
                     }
-                    var rng = new System.Random(w.index * 97 + k * 13);
+                    var rng = new System.Random(w.index * 97 + k * 13 + 5);
                     string pick = w.type == WagonType.Doktor && rng.Next(3) > 0
                         ? doctors[rng.Next(doctors.Length)] : pool[rng.Next(pool.Length)];
                     string fbx = $"{UacpDir}/{pick}.fbx";
@@ -1364,6 +1708,7 @@ public static class BrakemanSceneBuilder
                     if (m == null) continue;
                     var go = m.transform.GetChild(0).gameObject;
                     ApplyUacpColors(go, pick);
+                    AttachPassengerGear(go.transform, pick, rng);
                     var an = go.GetComponent<Animator>();
                     if (an != null) { an.runtimeAnimatorController = null; an.enabled = false; }
 
@@ -1385,6 +1730,30 @@ public static class BrakemanSceneBuilder
                         }
                     }
 
+                    // Elle ayarlanmış örnek poz varsa (BRAKEMAN > Yolcu Pozunu Herkese Uygula) onu kullan
+                    var savedPose = LoadPassengerPose();
+                    if (savedPose != null)
+                    {
+                        ApplyPassengerPose(seat, go.transform, savedPose);
+                        goto posed;
+                    }
+
+                    // 1c) bu iskelette ayaklar IK kemiği (Foot.L/R bacağın çocuğu değil, kökte duruyor):
+                    //     bacak kırılınca ayak yerinde kalıp baldırı çubuk gibi uzatıyordu. Ayak bileğinin
+                    //     baldıra göre yeri kaydedilir, her kırılıştan sonra ayak oraya taşınır (taban düz kalır).
+                    var feet = new List<(Transform foot, Transform lo, Vector3 off, Quaternion rot)>();
+                    foreach (var sfx in new[] { "L", "R" })
+                    {
+                        var lo0 = FindBone(go.transform, "LowerLeg." + sfx);
+                        var ft0 = FindBone(go.transform, "Foot." + sfx);
+                        if (lo0 != null && ft0 != null && !ft0.IsChildOf(lo0))
+                            feet.Add((ft0, lo0, lo0.InverseTransformPoint(ft0.position), ft0.rotation));
+                    }
+                    System.Action snapFeet = () =>
+                    {
+                        foreach (var f in feet) f.foot.SetPositionAndRotation(f.lo.TransformPoint(f.off), f.rot);
+                    };
+
                     // 2) bacakları kır (eksenler modelin kendi önüne göre)
                     Vector3 fwd = aisle;
                     Vector3 right = Vector3.Cross(Vector3.up, fwd).normalized;
@@ -1393,10 +1762,11 @@ public static class BrakemanSceneBuilder
                     {
                         var up = FindBone(go.transform, "UpperLeg." + sfx);
                         var lo = FindBone(go.transform, "LowerLeg." + sfx);
-                        Bend(up, right, -88f);                       // uyluk öne
+                        Bend(up, right, -76f);                       // uyluk öne (hafif aşağı eğik: diz ezilmesin)
                         Bend(up, Vector3.up, sfx == "L" ? -spread : spread); // dizler hafif açık
-                        Bend(lo, right, 88f);                        // baldır aşağı
+                        Bend(lo, right, 58f);                        // baldır aşağı, biraz önde (diz ~60°: mesh incelmez)
                     }
+                    snapFeet();
                     // kollar kucağa doğru
                     foreach (var sfx in new[] { "L", "R" })
                     {
@@ -1413,7 +1783,21 @@ public static class BrakemanSceneBuilder
                         // uyluk kalınlığı kadar yukarı, bankın ortasından biraz koridora doğru
                         Vector3 target = w.transform.TransformPoint(new Vector3(side * 1.12f, seatTop + 0.09f, seat.localPosition.z));
                         go.transform.position += target - hip;
+                        snapFeet();
 
+                        // bacaklar oturağın içine girmesin:
+                        // a) dizler oturağın ön kenarını geçmiyorsa yolcu öne (kenara doğru) kayar (kalça oturakta kalır)
+                        const float edge = 0.74f;   // oturak ön kenarı (vagon ekseninden uzaklık)
+                        float Wall(Vector3 p) => side * w.transform.InverseTransformPoint(p).x; // büyük = duvara yakın
+                        Vector3 aisleW = w.transform.TransformDirection(new Vector3(-side, 0f, 0f)).normalized;
+                        var kL = FindBone(go.transform, "LowerLeg.L"); var kR = FindBone(go.transform, "LowerLeg.R");
+                        if (kL != null && kR != null)
+                        {
+                            float kneeWall = Mathf.Max(Wall(kL.position), Wall(kR.position));
+                            float need = kneeWall - (edge - 0.04f);
+                            if (need > 0f) go.transform.position += aisleW * Mathf.Min(need, 0.24f);
+                            snapFeet();
+                        }
                         // ayak yerin içine girerse baldırları biraz öne aç
                         foreach (var sfx in new[] { "L", "R" })
                         {
@@ -1421,9 +1805,24 @@ public static class BrakemanSceneBuilder
                             var foot = FindBone(go.transform, "Foot." + sfx);
                             if (lo == null || foot == null) continue;
                             float floorW = w.transform.TransformPoint(new Vector3(0f, FloorY + 0.03f, 0f)).y;
-                            for (int it = 0; it < 6 && foot.position.y < floorW; it++) Bend(lo, right, -8f);
+                            for (int it = 0; it < 6 && foot.position.y < floorW; it++) { Bend(lo, right, -8f); snapFeet(); }
                         }
                     }
+
+                    // oturma idle'ı (nefes, bakınma, uyuklama...)
+                    // c) son kontrol gerçek mesh üzerinden: bacak/ayak köşeleri oturağın içinde kalmasın
+                    FixLegsByMesh(w, go, side, right, seatTop, snapFeet);
+                    snapFeet();
+
+                posed:;
+                    var idleC = m.AddComponent<PassengerIdle>();
+                    idleC.buildVersion = PassengerIdle.CurrentBuild;
+                    idleC.seed = w.index * 131 + k * 17;
+                    double md = rng.NextDouble();
+                    idleC.mood = md < 0.5 ? PassengerIdle.Mood.Bakinan : md < 0.78 ? PassengerIdle.Mood.Uyuklayan : PassengerIdle.Mood.Huzursuz;
+
+                    // yanında bir eşya (bavul bankın altında, diğerleri yanındaki boş yerde)
+                    PlacePassengerProp(w, seat, side, rng);
                 }
             }
             PrefabUtility.SaveAsPrefabAsset(root, TrainPath);
@@ -2266,6 +2665,173 @@ public static class BrakemanSceneBuilder
             }
             finally { PrefabUtility.UnloadPrefabContents(root); }
         }
+    }
+
+    // =====================================================================
+    // SÜRÜCÜ KABİNİ (Blender: cabshell.py): sıfırdan duvar/pencere/çatı, eskisinden geniş (iç ~3.4 m).
+    // Eski kutu duvarların görüntüsü ve çarpışması kapanır, yeni geniş çarpışmalar eklenir.
+    // =====================================================================
+    static void UpgradeCabShell()
+    {
+        string path = $"{CabDir}/CabShell.fbx";
+        if (Load(path) == null) { Debug.LogWarning("BRAKEMAN: CabShell.fbx yok (Blender'da cabshell.py çalıştır)."); return; }
+        SetupImportMats(path, new (string name, Color c, float metal, float smooth)[]
+        {
+            ("CabPaint", new Color(0.12f, 0.2f, 0.15f), 0.3f, 0.5f),
+            ("Brass", new Color(0.78f, 0.6f, 0.28f), 0.95f, 0.65f),
+            ("RedPaint", new Color(0.55f, 0.1f, 0.06f), 0.2f, 0.5f),
+            ("CabWood", new Color(0.3f, 0.17f, 0.09f), 0f, 0.25f),
+            ("CabWoodDark", new Color(0.18f, 0.1f, 0.05f), 0f, 0.2f),
+            ("CabCream", new Color(0.5f, 0.45f, 0.34f), 0f, 0.15f),
+            ("CastIron", new Color(0.1f, 0.1f, 0.11f), 0.7f, 0.45f),
+            ("Steel", new Color(0.42f, 0.41f, 0.4f), 0.9f, 0.6f),
+            ("CabFloor", new Color(0.24f, 0.15f, 0.08f), 0f, 0.2f),
+            ("FloorPlate", new Color(0.22f, 0.22f, 0.23f), 0.8f, 0.5f),
+            ("CabGlass", new Color(0.12f, 0.18f, 0.2f), 0.2f, 0.95f),
+        }, "Cab");
+        var shellAsset = Load(path);
+
+        var root = PrefabUtility.LoadPrefabContents(TrainPath);
+        try
+        {
+            var lever = root.GetComponentInChildren<TrainLever>(true);
+            Transform loco = lever != null ? lever.transform.parent : root.transform.Find("Locomotive");
+            if (loco == null || loco.Find("Model_CabShell") != null) return;
+
+            AddModel(shellAsset, loco, "Model_CabShell", Vector3.zero, Quaternion.identity, Vector3.one);
+
+            // eski dar kabin: görüntü + çarpışma kapanır
+            var oldNames = new HashSet<string> { "Pillar", "WallLow", "WallHigh", "EndL", "EndR", "EndTop", "CabRoof", "CabFront" };
+            foreach (Transform c in loco)
+            {
+                if (!oldNames.Contains(c.name)) continue;
+                var r = c.GetComponent<Renderer>(); if (r != null) r.enabled = false;
+                var col = c.GetComponent<Collider>(); if (col != null) col.enabled = false;
+            }
+            // eski camlar (yeni kabinde pencereler açık); arka sürgülü kapı kalır
+            var det = loco.Find("Details");
+            if (det != null)
+                foreach (Transform c in det)
+                    if (c.name.StartsWith("Glass")) c.gameObject.SetActive(false);
+
+            // yeni geniş çarpışmalar
+            const float F = FloorY, TOP = FloorY + 2.75f, ZR = -6.925f, ZF = -2.075f, XW = 1.75f;
+            float zc = (ZR + ZF) / 2f, zl = ZF - ZR;
+            var cols = new GameObject("CabColliders").transform;
+            cols.SetParent(loco, false);
+            void Col(Vector3 c, Vector3 size)
+            {
+                var g = new GameObject("Col");
+                g.transform.SetParent(cols, false);
+                g.transform.localPosition = c;
+                g.AddComponent<BoxCollider>().size = size;
+            }
+            foreach (float s in new[] { -1f, 1f })
+            {
+                Col(new Vector3(s * XW, (F + TOP) / 2f, zc), new Vector3(0.1f, TOP - F, zl));                       // yan duvar
+                Col(new Vector3(s * (0.55f + (XW + 0.05f - 0.55f) / 2f), (F + TOP) / 2f, ZR), new Vector3(XW + 0.05f - 0.55f, TOP - F, 0.15f)); // arka panel
+            }
+            Col(new Vector3(0f, (F + 2.15f + TOP) / 2f, ZR), new Vector3(1.1f, TOP - F - 2.15f, 0.15f));            // kapı üstü
+            Col(new Vector3(0f, (F + TOP) / 2f, ZF), new Vector3(XW * 2f + 0.1f, TOP - F, 0.15f));                  // ön duvar
+            Col(new Vector3(0f, TOP + 0.15f, zc), new Vector3(XW * 2f + 0.4f, 0.3f, zl + 0.35f));                   // çatı
+            Col(new Vector3(0f, F - 0.15f, zc), new Vector3(XW * 2f, 0.3f, zl));                                    // geniş zemin
+
+            // kabin eşyaları duvarla birlikte dışarı kaydı: fenerin ışığını da taşı
+            var props = loco.Find("Model_CabProps");
+            if (props != null)
+                foreach (var l in props.GetComponentsInChildren<Light>(true))
+                    l.transform.localPosition = new Vector3(1.55f, FloorY + 1.52f, -4.6f);
+
+            PrefabUtility.SaveAsPrefabAsset(root, TrainPath);
+        }
+        finally { PrefabUtility.UnloadPrefabContents(root); }
+    }
+
+    // =====================================================================
+    // YOLCU VAGONU: Blender gövdesi (WagonShell) + yolcu sıraları (WagonSeat)
+    // Eski kutuların görüntüsü kapanır, çarpışmaları kalır (ölçüler birebir aynı).
+    // Kırılan camlar, sürgülü kapılar, yolcular, merdiven aynen kalır. Bir kez eklenir; elle ayarın korunur.
+    // =====================================================================
+    const string WagonDir = RootDir + "/Art/Models/Wagon";
+
+    static void UpgradeWagonShell()
+    {
+        string shellPath = $"{WagonDir}/WagonShell.fbx", seatPath = $"{WagonDir}/WagonSeat.fbx";
+        if (Load(shellPath) == null) { Debug.LogWarning("BRAKEMAN: WagonShell.fbx yok (Blender'da wagon.py çalıştır)."); return; }
+        var defs = new (string name, Color c, float metal, float smooth)[]
+        {
+            ("WagonPaint", new Color(0.1f, 0.2f, 0.16f), 0.25f, 0.5f),
+            ("WagonCreamOut", new Color(0.56f, 0.5f, 0.37f), 0.05f, 0.35f),
+            ("WagonStripe", new Color(0.7f, 0.55f, 0.2f), 0.2f, 0.5f),
+            ("WagonTrim", new Color(0.08f, 0.08f, 0.085f), 0.7f, 0.45f),
+            ("Brass", new Color(0.78f, 0.6f, 0.28f), 0.95f, 0.65f),
+            ("WagonRoof", new Color(0.1f, 0.1f, 0.11f), 0.3f, 0.25f),
+            ("WagonWood", new Color(0.33f, 0.19f, 0.09f), 0f, 0.4f),
+            ("WagonWoodDark", new Color(0.18f, 0.1f, 0.05f), 0f, 0.35f),
+            ("WagonCream", new Color(0.6f, 0.54f, 0.42f), 0f, 0.25f),
+            ("WagonFloor", new Color(0.24f, 0.15f, 0.08f), 0f, 0.2f),
+            ("WagonFloorAlt", new Color(0.19f, 0.11f, 0.06f), 0f, 0.15f),
+            ("WagonCarpet", new Color(0.36f, 0.08f, 0.06f), 0f, 0.05f),
+            ("WagonGlow", new Color(1f, 0.72f, 0.4f), 0f, 0.6f),
+            ("Leather", new Color(0.34f, 0.17f, 0.08f), 0f, 0.45f),
+            ("LeatherDark", new Color(0.16f, 0.08f, 0.05f), 0f, 0.4f),
+            ("RackNet", new Color(0.07f, 0.065f, 0.06f), 0.2f, 0.2f),
+            ("WagonPoster", new Color(0.5f, 0.4f, 0.25f), 0f, 0.1f),
+            ("SeatLeather", new Color(0.13f, 0.26f, 0.17f), 0f, 0.55f),
+            ("CastIron", new Color(0.1f, 0.1f, 0.11f), 0.7f, 0.45f),
+        };
+        SetupImportMats(shellPath, defs, "Wagon");
+        if (Load(seatPath) != null) SetupImportMats(seatPath, defs, "Wagon");
+        var shell = Load(shellPath);
+        var seatAsset = Load(seatPath);
+
+        var root = PrefabUtility.LoadPrefabContents(TrainPath);
+        try
+        {
+            foreach (var w in root.GetComponentsInChildren<Wagon>(true))
+            {
+                var t = w.transform;
+                if (t.Find("Model_WagonShell") != null) continue;
+
+                var m = AddModel(shell, t, "Model_WagonShell", Vector3.zero, Quaternion.identity, Vector3.one);
+
+                // rol rengi kuşak: vagon tipinin şerit malzemesi
+                if (!M.TryGetValue("Stripe_" + w.type, out var stripe) || stripe == null)
+                    stripe = AssetDatabase.LoadAssetAtPath<Material>($"{MatDir}/Stripe_{w.type}.mat");
+                if (stripe != null)
+                    foreach (var r in m.GetComponentsInChildren<Renderer>(true))
+                    {
+                        var mats = r.sharedMaterials;
+                        bool ch = false;
+                        for (int i = 0; i < mats.Length; i++)
+                            if (mats[i] != null && mats[i].name.Contains("WagonStripe")) { mats[i] = stripe; ch = true; }
+                        if (ch) r.sharedMaterials = mats;
+                    }
+
+                // eski kutular: görüntü kapanır, çarpışma kalır
+                HideRenderers(t, "Floor", "Roof", "WallLow", "WallHigh", "Pillar", "DoorTop", "EndL", "EndR", "EndTop", "Bench", "Bulb", "Stripe");
+
+                // yolcu sıraları: her bankın yerine (sırt duvara, yüz koridora)
+                var benches = new List<Transform>();
+                foreach (Transform c in t) if (c.name == "Bench") benches.Add(c);
+                if (seatAsset != null)
+                    foreach (var c in benches)
+                    {
+                        float side = Mathf.Sign(c.localPosition.x);
+                        AddModel(seatAsset, t, "Model_Seat", new Vector3(c.localPosition.x, FloorY, c.localPosition.z),
+                            Quaternion.Euler(0f, side > 0f ? 0f : 180f, 0f), Vector3.one);
+                    }
+
+                // üç tavan lambası: ortadaki zaten var, öndeki/arkadaki eklenir
+                foreach (float lz in new[] { -3.6f, 3.6f })
+                {
+                    var l = PointLight(t, new Vector3(0f, FloorY + 2.25f, lz), new Color(1f, 0.72f, 0.42f), 6f, 1.0f);
+                    l.name = "LampLight";
+                }
+            }
+            PrefabUtility.SaveAsPrefabAsset(root, TrainPath);
+        }
+        finally { PrefabUtility.UnloadPrefabContents(root); }
     }
 
     static T Ensure<T>(GameObject go) where T : Component

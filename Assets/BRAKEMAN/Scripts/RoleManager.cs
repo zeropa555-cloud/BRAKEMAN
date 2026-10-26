@@ -298,6 +298,6 @@ public class RoleManager : NetworkBehaviour
         var tb = TrainBody.Instance;
         if (tb == null) return true;
         float lz = p.z - tb.transform.position.z; // trenin ekseninde
-        return Mathf.Abs(p.x) < 1.6f && p.y > 0.9f && lz > tb.rearZ - 0.5f && lz < tb.frontZ;
+        return Mathf.Abs(p.x) < 1.72f && p.y > 0.9f && lz > tb.rearZ - 0.5f && lz < tb.frontZ;
     }
 }
