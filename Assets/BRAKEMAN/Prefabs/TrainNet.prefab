@@ -179,6 +179,8 @@ MonoBehaviour:
   fireInterval: 0.35
   reloadTime: 1.8
   range: 90
+  bulletModel: {fileID: 919132149155446097, guid: 70449d64c78efd6499f8bb54f60c3ea0, type: 3}
+  casingModel: {fileID: 919132149155446097, guid: 76d358cf810b15d4ea9aede0d32c72f8, type: 3}
   maxFlares: 3
   flareRadius: 30
   flarePause: 10

@@ -89,4 +89,64 @@ public class CharacterAnimator : MonoBehaviour
         animator.SetBool("Dead", dead);
         animator.SetBool("Carry", carry);
     }
+
+    // ---------------- Merdiven: tırmanma pozu (kodla) ----------------
+    // Animasyon setinde tırmanma klibi yok: o anki duruşun üstüne kollar yukarıda, sırayla uzanır,
+    // bacaklar basamaklara adım atar. Ayaklar IK kemiği olduğu için baldırla birlikte taşınır.
+    GameObject climbModel;
+    Transform uaL, uaR, laL, laR, ulL, ulR, llL, llR, ftL, ftR;
+    float climbPhase, lastY, climbBlend;
+
+    static Transform FindIn(Transform r, string n)
+    {
+        foreach (var t in r.GetComponentsInChildren<Transform>(true)) if (t.name == n) return t;
+        return null;
+    }
+
+    static void Rot(Transform t, Vector3 axis, float deg)
+    {
+        if (t != null) t.rotation = Quaternion.AngleAxis(deg, axis) * t.rotation;
+    }
+
+    void LateUpdate()
+    {
+        bool climbing = false;
+        if (pc != null && pc.IsSpawned) climbing = pc.Climbing.Value;
+        else if (bot != null && bot.IsSpawned) climbing = bot.IsClimbing.Value;
+        climbBlend = Mathf.MoveTowards(climbBlend, climbing ? 1f : 0f, Time.deltaTime * 6f);
+        float dy = transform.position.y - lastY;
+        lastY = transform.position.y;
+        if (climbBlend <= 0.001f || activeRole < 0 || roleModels == null || activeRole >= roleModels.Length) return;
+        var m = roleModels[activeRole];
+        if (m == null) return;
+        if (m != climbModel)
+        {
+            climbModel = m;
+            var r = m.transform;
+            uaL = FindIn(r, "UpperArm.L"); uaR = FindIn(r, "UpperArm.R");
+            laL = FindIn(r, "LowerArm.L"); laR = FindIn(r, "LowerArm.R");
+            ulL = FindIn(r, "UpperLeg.L"); ulR = FindIn(r, "UpperLeg.R");
+            llL = FindIn(r, "LowerLeg.L"); llR = FindIn(r, "LowerLeg.R");
+            ftL = FindIn(r, "Foot.L"); ftR = FindIn(r, "Foot.R");
+        }
+        if (Mathf.Abs(dy) < 0.5f) climbPhase += dy * 7f;            // tırmandıkça döngü ilerler
+        float a = Mathf.Sin(climbPhase), b = -a, k = climbBlend;
+        Vector3 right = transform.right;
+
+        // ayak hedeflerinin baldıra göre yeri (kıvırmadan önce)
+        bool fl = ftL != null && llL != null && !ftL.IsChildOf(llL), fr = ftR != null && llR != null && !ftR.IsChildOf(llR);
+        Vector3 offL = fl ? llL.InverseTransformPoint(ftL.position) : Vector3.zero, offR = fr ? llR.InverseTransformPoint(ftR.position) : Vector3.zero;
+        Quaternion rotL = fl ? Quaternion.Inverse(llL.rotation) * ftL.rotation : Quaternion.identity;
+        Quaternion rotR = fr ? Quaternion.Inverse(llR.rotation) * ftR.rotation : Quaternion.identity;
+
+        // kollar: öne-yukarı uzanır, sırayla bir üst basamağa
+        Rot(uaL, right, -(140f + 22f * a) * k); Rot(laL, right, -(20f + 18f * b) * k);
+        Rot(uaR, right, -(140f + 22f * b) * k); Rot(laR, right, -(20f + 18f * a) * k);
+        // bacaklar: sırayla diz kaldırır
+        float sl = Mathf.Max(0f, b), sr = Mathf.Max(0f, a);
+        Rot(ulL, right, -(15f + 45f * sl) * k); Rot(llL, right, (20f + 55f * sl) * k);
+        Rot(ulR, right, -(15f + 45f * sr) * k); Rot(llR, right, (20f + 55f * sr) * k);
+        if (fl) ftL.SetPositionAndRotation(llL.TransformPoint(offL), llL.rotation * rotL);
+        if (fr) ftR.SetPositionAndRotation(llR.TransformPoint(offR), llR.rotation * rotR);
+    }
 }

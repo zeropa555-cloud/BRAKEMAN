@@ -20,6 +20,8 @@ public class BotController : NetworkBehaviour
     public readonly NetworkVariable<int> ShootCount = new NetworkVariable<int>();
     /// <summary>Animasyon için: yakın dövüş vuruşunda artar (sunucu yazar).</summary>
     public readonly NetworkVariable<int> PunchCount = new NetworkVariable<int>();
+    /// <summary>Merdivende (tırmanma pozu için).</summary>
+    public readonly NetworkVariable<bool> IsClimbing = new NetworkVariable<bool>();
     /// <summary>Yağma noktasındaki görevi (haritada görünür): -1 yok, -2 treni koru, 0.. bölge.</summary>
     public readonly NetworkVariable<int> Assign = new NetworkVariable<int>(LootAssign.None);
     public static readonly System.Collections.Generic.List<BotController> All = new System.Collections.Generic.List<BotController>();
@@ -1029,6 +1031,7 @@ public class BotController : NetworkBehaviour
     void StartClimb(Vector3 from, Vector3 to)
     {
         climbing = true;
+        IsClimbing.Value = true;
         climbFrom = from;
         climbTo = to;
         climbPhase = 0;
@@ -1054,6 +1057,7 @@ public class BotController : NetworkBehaviour
             else
             {
                 climbing = false;
+                IsClimbing.Value = false;
                 cc.enabled = true;
                 vy = -2f;
                 stuckTimer = 0f;

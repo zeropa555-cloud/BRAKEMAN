@@ -41,23 +41,25 @@ public class MeleeVisualTP : MonoBehaviour
             rifle = model != null ? Find(model.transform, "Rifle_TP") : null;
         }
 
-        bool holstered = false, carrying = false, bayo = false, knifeOut = false;
+        bool holstered = false, carrying = false, bayo = false, knifeOut = false, climbing = false;
         if (pc != null && pc.IsSpawned)
         {
             holstered = pc.Holstered.Value;
             carrying = pc.CarryingCoal.Value;
             bayo = pc.BayonetOn.Value;
             knifeOut = pc.KnifeOut.Value;
+            climbing = pc.Climbing.Value;
         }
-        else if (bot != null && bot.IsSpawned) carrying = bot.Carrying.Value;
+        else if (bot != null && bot.IsSpawned) { carrying = bot.Carrying.Value; climbing = bot.IsClimbing.Value; }
 
         if (melee != null)
         {
-            bool on = !holstered && !carrying;
+            bool on = !holstered && !carrying && !climbing;
             if (melee.activeSelf != on) melee.SetActive(on);
         }
         if (bayonet != null && bayonet.activeSelf != bayo) bayonet.SetActive(bayo);
-        if (knife != null && knife.activeSelf != knifeOut) knife.SetActive(knifeOut);
-        if (rifle != null && rifle.activeSelf == knifeOut) rifle.SetActive(!knifeOut);   // bıçak eldeyken tüfek sırtta değil, gizli
+        bool kn = knifeOut && !climbing, rf = !knifeOut && !climbing;   // merdivende iki el de boş
+        if (knife != null && knife.activeSelf != kn) knife.SetActive(kn);
+        if (rifle != null && rifle.activeSelf != rf) rifle.SetActive(rf);
     }
 }

@@ -455,7 +455,18 @@ public static class BrakemanSceneBuilder
             rm.botPrefab = bot;
             Ensure<TrainDamage>(root);
             Ensure<SwitchSystem>(root);
-            Ensure<Armory>(root);
+            var armory = Ensure<Armory>(root);
+            // uçan kurşun + boş kovan (Blender: ammo.py)
+            string bulletPath = RootDir + "/Art/Models/Weapons/Ammo_Bullet.fbx", casingPath = RootDir + "/Art/Models/Weapons/Ammo_Casing.fbx";
+            var ammoDefs = new (string name, Color c, float metal, float smooth)[]
+            {
+                ("ABrass", new Color(0.82f, 0.62f, 0.26f), 0.95f, 0.7f),
+                ("ACopper", new Color(0.72f, 0.4f, 0.2f), 0.95f, 0.65f),
+                ("ALead", new Color(0.4f, 0.4f, 0.42f), 0.6f, 0.5f),
+                ("APrimer", new Color(0.35f, 0.28f, 0.16f), 0.9f, 0.6f),
+            };
+            if (Load(bulletPath) != null) { SetupImportMats(bulletPath, ammoDefs, "Ammo"); armory.bulletModel = Load(bulletPath); }
+            if (Load(casingPath) != null) { SetupImportMats(casingPath, ammoDefs, "Ammo"); armory.casingModel = Load(casingPath); }
             var cd = Ensure<CreatureDirector>(root);
             cd.creaturePrefab = creature;
             Ensure<FogSystem>(root);
@@ -2256,6 +2267,18 @@ public static class BrakemanSceneBuilder
                     pc.wrenchModel = M_("Melee_Wrench");
                     pc.crowbarModel = M_("Melee_Crowbar");
                     pc.bayonetModel = M_("Melee_Bayonet");
+                    string handPath = $"{MeleeDir}/FP_Hand.fbx";
+                    if (Load(handPath) != null)
+                    {
+                        SetupImportMats(handPath, new (string name, Color c, float metal, float smooth)[]
+                        {
+                            ("HGlove", new Color(0.3f, 0.17f, 0.08f), 0f, 0.4f),
+                            ("HGloveDark", new Color(0.15f, 0.08f, 0.04f), 0f, 0.35f),
+                            ("HSleeve", new Color(0.12f, 0.13f, 0.14f), 0f, 0.1f),
+                            ("HCuff", new Color(0.42f, 0.09f, 0.07f), 0f, 0.1f),
+                        }, "Hand");
+                        pc.handModel = Load(handPath);
+                    }
                 }
                 Ensure<MeleeVisualTP>(root);
 
@@ -3054,8 +3077,15 @@ public static class BrakemanSceneBuilder
             if (A.TryGetValue("Ext_Ladder", out var lad))
                 foreach (var l in root.GetComponentsInChildren<Ladder>(true))
                 {
-                    if (l.transform.Find("Model_Ladder") != null) continue;
-                    AddModel(lad, l.transform, "Model_Ladder", Vector3.zero, Quaternion.identity, Vector3.one);
+                    // lokomotif kabininin çatısı vagonlardan ~30 cm yüksek: merdiven modeli de o kadar yukarıda
+                    bool cab = l.GetComponentInParent<Wagon>() == null;
+                    var have = l.transform.Find("Model_Ladder");
+                    if (have != null)
+                    {
+                        if (cab && have.localPosition.y < 0.01f) have.localPosition = new Vector3(0f, 0.3f, 0f);
+                        continue;
+                    }
+                    AddModel(lad, l.transform, "Model_Ladder", new Vector3(0f, cab ? 0.3f : 0f, 0f), Quaternion.identity, Vector3.one);
                     HideRenderers(l.transform, "Rail", "Rung");
                 }
 
