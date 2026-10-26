@@ -8,7 +8,9 @@ public enum MeleeKind : byte
     Anahtar,     // Makinist: İngiliz anahtarı — ağır tek vuruş, sersemletir, tutunanı söker
     Levye,       // Makasçı: makas levyesi — en uzun menzil, iter
     Sungu,       // Nişancı: elde süngü — hızlı, ucuz
-    SunguTufek   // Nişancı: tüfeğe takılı süngü — uzun, güçlü dürtme
+    SunguTufek,  // Nişancı: tüfeğe takılı süngü — uzun, güçlü dürtme
+    Tava,        // Aşçı: döküm tava — sersemleten "bonk"
+    Balta        // Herkes (tüccardan alınınca): yangın baltası — en ağır vuruş
 }
 
 public struct MeleeStats
@@ -30,6 +32,8 @@ public struct MeleeStats
             case MeleeKind.Levye:      return new MeleeStats { name = "Makas Levyesi",    damage = 14f, range = 3.4f, cooldown = 0.65f, staminaCost = 16f, maxTargets = 1, knockOff = true };
             case MeleeKind.Sungu:      return new MeleeStats { name = "Süngü",            damage = 11f, range = 2.0f, cooldown = 0.35f, staminaCost = 9f,  maxTargets = 1 };
             case MeleeKind.SunguTufek: return new MeleeStats { name = "Tüfekte Süngü",    damage = 24f, range = 3.1f, cooldown = 0.8f,  staminaCost = 20f, maxTargets = 1, stun = 0.5f };
+            case MeleeKind.Tava:       return new MeleeStats { name = "Döküm Tava",       damage = 15f, range = 2.3f, cooldown = 0.6f,  staminaCost = 14f, maxTargets = 1, stun = 1.0f };
+            case MeleeKind.Balta:      return new MeleeStats { name = "Yangın Baltası",   damage = 32f, range = 2.6f, cooldown = 0.95f, staminaCost = 25f, maxTargets = 2, arc = 50f, knockOff = true };
             default:                   return new MeleeStats { name = "Yumruk",           damage = 8f,  range = 2.4f, cooldown = 0.45f, staminaCost = 7f,  maxTargets = 1 };
         }
     }
@@ -43,6 +47,7 @@ public struct MeleeStats
             case PlayerRole.Makinist: return MeleeKind.Anahtar;
             case PlayerRole.Makasci: return MeleeKind.Levye;
             case PlayerRole.Nisanci: return bayonetOnRifle ? MeleeKind.SunguTufek : MeleeKind.Sungu;
+            case PlayerRole.Asci: return MeleeKind.Tava;
             default: return MeleeKind.Yumruk;
         }
     }
@@ -56,6 +61,7 @@ public struct MeleeStats
             case PlayerRole.Makinist: return 110f;
             case PlayerRole.Makasci: return 105f;
             case PlayerRole.Nisanci: return 90f;
+            case PlayerRole.Asci: return 100f;
             default: return 100f;
         }
     }

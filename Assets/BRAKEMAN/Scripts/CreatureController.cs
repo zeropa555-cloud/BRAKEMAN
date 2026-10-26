@@ -30,6 +30,8 @@ public class CreatureController : NetworkBehaviour
     /// <summary>Kurt koşar ve sıçrar; zombi daha yavaş ama dayanıklı, camı çabuk kırıp içeri girer.</summary>
     public readonly NetworkVariable<CreatureKind> Kind = new NetworkVariable<CreatureKind>();
     public bool IsZombie => Kind.Value == CreatureKind.Zombi;
+    /// <summary>Pusudaki zombi oyuncuya vuruyor (animasyon için).</summary>
+    public readonly NetworkVariable<bool> Striking = new NetworkVariable<bool>();
 
     public const float GiantScale = 2.2f;
 
@@ -156,8 +158,9 @@ public class CreatureController : NetworkBehaviour
         float dt = Time.deltaTime;
         float sdt = dt * Slow;   // fişek ışığında ağırlaşırlar
 
-        // Yaratıklar trenin peşinde / üstünde: trenle birlikte taşınır (kaçarken taşınmaz, geride kalır)
-        if (state != State.Fleeing)
+        // Yaratıklar trenin peşinde / üstünde: trenle birlikte taşınır (kaçarken taşınmaz, geride kalır).
+        // Pusudaki zombi yere (yerleşime) aittir: taşınmaz.
+        if (state != State.Fleeing && !isLurker)
         {
             transform.position += new Vector3(0f, 0f, TrainBody.DeltaZ);
             leapFrom.z += TrainBody.DeltaZ; // sıçrama başlangıcı da trenle gitsin
@@ -179,6 +182,12 @@ public class CreatureController : NetworkBehaviour
             transform.rotation = Quaternion.LookRotation(away);
             fleeTimer -= dt;
             if (fleeTimer <= 0f) NetworkObject.Despawn(true);
+            return;
+        }
+
+        if (isLurker)
+        {
+            LurkerUpdate(dt, sdt);
             return;
         }
 
@@ -321,6 +330,11 @@ public class CreatureController : NetworkBehaviour
     public void TakeDamage(float amount)
     {
         if (!IsServer || state == State.Dying) return;
+        if (isLurker && !awake)
+        {
+            var p = FindPrey(40f, false);
+            if (p != null) Wake(p);
+        }
         float h = Health.Value - amount;
         if (h <= 0f) Die();
         else Health.Value = h;
@@ -329,10 +343,176 @@ public class CreatureController : NetworkBehaviour
     void Die()
     {
         if (state == State.Dying) return;
+        if (IsServer && isLurker) Striking.Value = false;
         state = State.Dying;
         dieTimer = 0.6f;
         Health.Value = 0f;
         IsAttached.Value = false;
         IsInside.Value = false;
+    }
+
+    // =====================================================================
+    // PUSUDAKİ ZOMBİ: yağma yerleşimindeki bir binanın içinde bekler. Biri içeri girer ya da çok yaklaşırsa
+    // uyanır (hırlar), kapıdan geçerek kovalar, yetişince ısırır. Trene binene saldırmaz; tren gidince kaybolur.
+    // =====================================================================
+    bool isLurker, awake;
+    public bool IsLurker => isLurker;
+    /// <summary>Taret bunu hedef almasın: uyumuyor ya da hâlâ bir binanın içinde.</summary>
+    public bool TurretIgnores => isLurker && (!awake || LootZone.EnclosedAt(transform.position) != null);
+    PlayerController lurkTarget;
+    Vector3 home;
+    float scanT, lookT, idleYaw, strikeT, retargetT;
+    const float LurkSpeed = 3.3f, BiteDamage = 26f, BiteEvery = 1.3f;
+
+    /// <summary>Sunucu, Spawn'dan önce: pusudaki zombi yap.</summary>
+    public void MakeLurker()
+    {
+        MakeZombie();
+        isLurker = true;
+        maxHealth = 55f;
+        home = transform.position;
+        idleYaw = transform.eulerAngles.y;
+        scanT = Random.Range(0f, 0.3f);
+    }
+
+    /// <summary>Bu binada (bölgede) yaşayan pusudaki zombi var mı (botlar oraya girmesin).</summary>
+    public static bool LurkerIn(LootZone z)
+    {
+        if (z == null) return false;
+        foreach (var c in All)
+            if (c != null && c.isLurker && c.IsAlive && z.Contains(c.transform.position)) return true;
+        return false;
+    }
+
+    PlayerController FindPrey(float radius, bool dormant)
+    {
+        PlayerController best = null;
+        float bd = radius;
+        var myZone = dormant ? LootZone.EnclosedAt(transform.position) : null;
+        foreach (var p in PlayerController.All)
+        {
+            if (p == null || !p.IsSpawned || p.IsDead.Value) continue;
+            Vector3 pp = p.transform.position;
+            if (TrainBody.IsInTrainVolume(pp)) continue;          // trendekine ulaşamaz
+            if (Mathf.Abs(pp.y - transform.position.y) > 2.5f) continue;
+            Vector3 d = pp - transform.position; d.y = 0f;
+            float dist = d.magnitude;
+            if (dormant)
+            {
+                // uyurken: aynı binaya giren (10 m) ya da burnunun dibine gelen (4.5 m) uyandırır
+                bool same = myZone != null && myZone.Contains(pp);
+                if (!(dist < 4.5f || (same && dist < 10f))) continue;
+            }
+            if (dist < bd) { bd = dist; best = p; }
+        }
+        return best;
+    }
+
+    void Wake(PlayerController p)
+    {
+        awake = true;
+        lurkTarget = p;
+        strikeT = 0.6f;
+        GrowlRpc();
+        var z = LootZone.EnclosedAt(transform.position);
+        if (z != null) RoleManager.Instance?.Announce($"{z.zoneName}: içeride zombi var!");
+    }
+
+    [Rpc(SendTo.Everyone)]
+    void GrowlRpc() => GameAudio.Play("creature_growl", transform.position, 0.9f);
+
+    void LurkerUpdate(float dt, float sdt)
+    {
+        // tren yerleşimden uzaklaştıysa kaybol
+        var tb = TrainBody.Instance;
+        if (tb != null && tb.RearWorldZ - transform.position.z > 90f) { NetworkObject.Despawn(true); return; }
+
+        if (stunTimer > 0f)
+        {
+            stunTimer -= dt;
+            if (Striking.Value) Striking.Value = false;
+            return;
+        }
+
+        if (!awake)
+        {
+            // uyuklar: arada kafasını çevirir, yavaşça döner
+            lookT -= dt;
+            if (lookT <= 0f) { lookT = Random.Range(2.5f, 6f); idleYaw += Random.Range(-70f, 70f); }
+            transform.rotation = Quaternion.RotateTowards(transform.rotation, Quaternion.Euler(0f, idleYaw, 0f), 40f * dt);
+            scanT -= dt;
+            if (scanT <= 0f)
+            {
+                scanT = 0.25f;
+                var p = FindPrey(10f, true);
+                if (p != null) Wake(p);
+            }
+            return;
+        }
+
+        // hedef: en yakın (trende olmayan) oyuncu
+        retargetT -= dt;
+        if (retargetT <= 0f || lurkTarget == null || lurkTarget.IsDead.Value || TrainBody.IsInTrainVolume(lurkTarget.transform.position))
+        {
+            retargetT = 0.6f;
+            lurkTarget = FindPrey(30f, false);
+        }
+        if (lurkTarget == null)
+        {
+            if (Striking.Value) Striking.Value = false;
+            return;   // kimse yok: olduğu yerde bekler (tren gidince kaybolur)
+        }
+
+        Vector3 tp = lurkTarget.transform.position;
+        Vector3 flat = tp - transform.position; flat.y = 0f;
+        if (flat.magnitude < 1.3f)
+        {
+            if (!Striking.Value) Striking.Value = true;
+            if (flat.sqrMagnitude > 0.01f)
+                transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(flat), 10f * dt);
+            strikeT -= sdt;
+            if (strikeT <= 0f)
+            {
+                strikeT = BiteEvery;
+                lurkTarget.ZombieHitRpc(BiteDamage, transform.position);
+            }
+            return;
+        }
+        if (Striking.Value) Striking.Value = false;
+        strikeT = Mathf.Min(strikeT, 0.45f);
+
+        Vector3 wp = LurkWaypoint(transform.position, tp);
+        Vector3 to = wp - transform.position; to.y = 0f;
+        float dist = to.magnitude;
+        if (dist > 0.01f)
+        {
+            Vector3 dir = to / dist;
+            transform.position += dir * Mathf.Min(LurkSpeed * Slow * dt, dist);
+            transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(dir), 8f * dt);
+        }
+        // yerleşimin zemini düz (avlu / bina tabanı / peron aynı yükseklikte)
+        var pos = transform.position;
+        transform.position = new Vector3(pos.x, home.y, pos.z);
+    }
+
+    /// <summary>Duvarın içinden geçme: binadan kapıdan çık / gir (botların yol mantığıyla aynı).</summary>
+    static Vector3 LurkWaypoint(Vector3 p, Vector3 t)
+    {
+        var zp = LootZone.EnclosedAt(p);
+        var zt = LootZone.EnclosedAt(t);
+        if (zp != zt)
+        {
+            if (zp != null)
+            {
+                Vector3 lp = zp.transform.InverseTransformPoint(p);
+                return Mathf.Abs(lp.z) > 0.45f && lp.x > -zp.size.x * 0.5f + 0.5f ? zp.DoorInside : zp.DoorOutside;
+            }
+            if (zt != null)
+            {
+                Vector3 lp = zt.transform.InverseTransformPoint(p);
+                return Mathf.Abs(lp.z) > 0.45f || lp.x < -zt.size.x * 0.5f - 1.3f ? zt.DoorOutside : zt.DoorInside;
+            }
+        }
+        return t;
     }
 }

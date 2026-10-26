@@ -207,11 +207,33 @@ public class EventDirector : NetworkBehaviour
                 tunnelsTriggered++;
                 float progress = Mathf.Clamp01(d / 2800f);
                 int count = tunnelAmbushBase + Mathf.RoundToInt(progress * 2f);
-                CreatureDirector.Instance?.SpawnFromAbove(count);
-                RoleManager.Instance?.Announce("KARANLIK TÜNEL! Yaratıklar tavandan iniyor — fenerleri açın!");
+                if (!DevMode.Has(DevMode.NoCreatures))   // sunum modu: yaratık gelmesin
+                {
+                    CreatureDirector.Instance?.SpawnFromAbove(count);
+                    RoleManager.Instance?.Announce("KARANLIK TÜNEL! Yaratıklar tavandan iniyor — fenerleri açın!");
+                }
             }
             tunnelIndex++;
         }
+    }
+
+    /// <summary>Sunum modu: tren ışınlandı — geride kalan enkaz temizlenmiş, tüneller geçilmiş sayılır.</summary>
+    public void DevSkipTo(float d)
+    {
+        if (!IsServer) return;
+        int cleared = 0;
+        foreach (int idx in debrisEvents)
+        {
+            if (Events[idx].distance - FrontZ - 0.5f < d + 1f) cleared++;
+            else break;
+        }
+        DebrisCleared.Value = cleared;
+        ClearProgress.Value = 0f;
+        debrisWarned = false;
+        int tunnels = 0;
+        foreach (var e in Events)
+            if (e.type == TrackEventType.Tunel && e.distance < d + FrontZ) tunnels++;
+        tunnelsTriggered = tunnels;
     }
 
     public void AddClear(float amount)

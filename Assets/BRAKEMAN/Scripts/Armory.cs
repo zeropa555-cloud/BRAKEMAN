@@ -286,7 +286,7 @@ public class Armory : NetworkBehaviour
         var k = (MeleeKind)kind;
         // sadece kendi rolünün aleti ya da yumruk
         var role = RoleManager.Instance != null ? RoleManager.Instance.RoleOf(id) : PlayerRole.None;
-        if (k != MeleeKind.Yumruk && k != MeleeStats.ForRole(role, k == MeleeKind.SunguTufek)) k = MeleeKind.Yumruk;
+        if (k != MeleeKind.Yumruk && !(k == MeleeKind.Balta && Economy.HasAxe) && k != MeleeStats.ForRole(role, k == MeleeKind.SunguTufek)) k = MeleeKind.Yumruk;
         Melee(origin, dir, id, k, power);
     }
 

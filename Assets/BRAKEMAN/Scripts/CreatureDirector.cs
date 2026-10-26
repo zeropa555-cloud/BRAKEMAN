@@ -47,6 +47,7 @@ public class CreatureDirector : NetworkBehaviour
     void Update()
     {
         if (!IsServer || !IsSpawned || !RoleManager.IsPlaying) return;
+        if (DevMode.Has(DevMode.NoCreatures)) return;   // sunum modu: yaratık gelmesin
 
         // Güvenli bölge: yeni yaratık yok, var olanlar sise kaçar
         if (TrainController.AtSafeZone)
@@ -69,6 +70,11 @@ public class CreatureDirector : NetworkBehaviour
             if (!giantAlive) SpawnGiant();
         }
 
+        // Yağma yerleşimine varınca binalardaki pusu noktalarına zombiler yerleşir
+        var loot = LootAssign.CurrentLootStation;
+        if (lurkStation != null && TrainController.CurrentDistance < lurkStation.distance - 200f) lurkStation = null;   // yeni sefer
+        if (loot != null && loot != lurkStation) { lurkStation = loot; SpawnLurkers(loot); }
+
         if (Time.time < pauseUntil) return;
 
         // Yağma noktasında tren saldırıya açık: biri korumazsa vagonlar dağılır
@@ -81,7 +87,7 @@ public class CreatureDirector : NetworkBehaviour
         if (Supplies.Has(UpgradeType.Projektor)) timer *= 1.3f;
 
         int alive = 0;
-        foreach (var c in CreatureController.All) if (c != null && c.IsAlive) alive++;
+        foreach (var c in CreatureController.All) if (c != null && c.IsAlive && !c.IsLurker) alive++;
         if (alive >= maxAlive) return;
 
         Spawn();
@@ -112,6 +118,25 @@ public class CreatureDirector : NetworkBehaviour
             RoleManager.Instance?.Announce($"Gözcü: {(side < 0 ? "sol" : "sağ")} arkadan {(zombie ? "zombi" : "kurt")} geliyor → {wagon + 1}. vagon!");
     }
 
+    Station lurkStation;
+
+    /// <summary>Binaların içindeki pusu noktalarına (LurkerSpot) zombi koy. Sefer ilerledikçe daha çok nokta dolar.</summary>
+    void SpawnLurkers(Station st)
+    {
+        if (creaturePrefab == null || st == null) return;
+        float progress = Mathf.Clamp01(TrainController.CurrentDistance / finalDistance);
+        int n = 0;
+        foreach (var spot in st.GetComponentsInChildren<LurkerSpot>())
+        {
+            if (Random.value > Mathf.Clamp01(spot.chance + progress * 0.25f)) continue;
+            var go = Instantiate(creaturePrefab, spot.transform.position, spot.transform.rotation);
+            go.GetComponent<CreatureController>().MakeLurker();
+            go.GetComponent<NetworkObject>().Spawn(true);
+            n++;
+        }
+        if (n > 0) RoleManager.Instance?.Announce($"{st.stationName}: binalardan hırıltılar geliyor... içeri dikkatli girin.");
+    }
+
     /// <summary>Tünel: tavandan doğrudan vagonlara atlayan yaratıklar.</summary>
     public void SpawnFromAbove(int count)
     {
@@ -128,6 +153,18 @@ public class CreatureDirector : NetworkBehaviour
             go.GetComponent<CreatureController>().InitFromAbove(wagon, side);
             go.GetComponent<NetworkObject>().Spawn(true);
         }
+    }
+
+    /// <summary>Sunum modu: tren ışınlandı — aradaki dev yaratık mesafeleri atlanır.</summary>
+    public void DevSkipTo(float d)
+    {
+        while (nextGiant <= d) nextGiant += giantEvery;
+    }
+
+    /// <summary>Sunum modu: hemen bir dev yaratık gönder.</summary>
+    public void DevGiant()
+    {
+        if (IsServer) SpawnGiant();
     }
 
     void SpawnGiant()

@@ -103,7 +103,7 @@ public class TrainController : NetworkBehaviour
             float pf = boiler != null ? boiler.PowerFactor : 1f;
             int n = Notch.Value;
             float s = Speed.Value;
-            float target = maxSpeed * (n / (float)MaxNotch) * pf;
+            float target = maxSpeed * (n / (float)MaxNotch) * pf * RandomEvents.TrainSpeedMul;   // fırtınada rüzgâr
 
             if (n == 0) s = Mathf.MoveTowards(s, 0f, EffectiveBrake * dt);
             else if (target > s) s = Mathf.MoveTowards(s, target, acceleration * Mathf.Max(0.25f, pf) * dt);

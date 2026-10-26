@@ -17,7 +17,7 @@ using UnityEngine;
 /// </summary>
 public class BrakemanNetwork : MonoBehaviour
 {
-    public const int MaxPlayers = 4;
+    public const int MaxPlayers = 5;
 
     public static BrakemanNetwork Instance { get; private set; }
 

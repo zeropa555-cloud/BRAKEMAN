@@ -22,7 +22,7 @@ public partial class GameUI
 
     // ---- Ayarlar ----
     GameObject settingsPanel;
-    Text volValue, sensValue, fovValue;
+    Text volValue, sensValue, fovValue, musValue;
     UiButton[] qualityBtns;
     UiButton fullBtn;
 
@@ -82,6 +82,7 @@ public partial class GameUI
     {
         var canvasGo = new GameObject("Canvas", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
         canvasGo.layer = 5;
+        canvasRoot = canvasGo;
         canvasGo.transform.SetParent(transform, false);
         var canvas = canvasGo.GetComponent<Canvas>();
         canvas.renderMode = RenderMode.ScreenSpaceOverlay;
@@ -106,7 +107,9 @@ public partial class GameUI
         BuildPause(root);
         BuildEnd(root);
         BuildUpgrades(root);
+        BuildShop(root);
         BuildRouteMap(root);
+        BuildDev(root);
         BuildSettings(root);
 
         // Film greni (en üstte, çok hafif)
@@ -249,11 +252,12 @@ public partial class GameUI
         holder.rectTransform.Fill();
         settingsPanel = holder.gameObject;
         var panel = CardPanel(holder.transform, "Settings", Bg, new Color(1f, 1f, 1f, 0.12f));
-        panel.Center(Vector2.zero, new Vector2(760f, 640f));
+        panel.Center(Vector2.zero, new Vector2(760f, 720f));
         Heading(panel, "Ayarlar", 64, TL, TL, new Vector2(40f, -30f), 500f);
 
         float y = -150f;
         volValue = SliderRow(panel, "Ses", ref y, 0f, 1f, GameSettings.Volume, v => { GameSettings.Volume = v; GameSettings.ApplyGlobal(); });
+        musValue = SliderRow(panel, "Menü müziği", ref y, 0f, 1f, GameAudio.MusicVolume, v => GameAudio.MusicVolume = v);
         sensValue = SliderRow(panel, "Fare hassasiyeti", ref y, 0.02f, 0.4f, GameSettings.Sensitivity, v => GameSettings.Sensitivity = v);
         fovValue = SliderRow(panel, "Görüş açısı", ref y, 60f, 100f, GameSettings.Fov, v => GameSettings.Fov = v);
 
@@ -340,7 +344,7 @@ public partial class GameUI
         roleCardOutline = new Image[n];
         roleCardGlow = new Image[n];
         roleBtn = new UiButton[n];
-        float w = 370f, gap = 30f, total = n * w + (n - 1) * gap;
+        float w = n >= 5 ? 330f : 370f, gap = n >= 5 ? 22f : 30f, total = n * w + (n - 1) * gap;
         for (int i = 0; i < n; i++)
         {
             var role = RoleInfo.All[i];
@@ -412,6 +416,9 @@ public partial class GameUI
         // Isırıldıysan kenarlar yeşile çalar, nabız gibi atar
         infectEdge = Img(hud, "InfectEdge", Spr("vignette"), Color.clear);
         infectEdge.rectTransform.Fill(-160, -160, -160, -160);
+        // Zombi ısırınca kenarlar kırmızı yanar; can azaldıkça kırmızı kalır
+        hurtEdge = Img(hud, "HurtEdge", Spr("vignette"), Color.clear);
+        hurtEdge.rectTransform.Fill(-140, -140, -140, -140);
 
         BuildRoleCard(hud);
         BuildRoute(hud);
@@ -422,6 +429,7 @@ public partial class GameUI
         BuildAmmo(hud);
         BuildStamina(hud);
         BuildMission(hud);
+        BuildKitchenHud(hud);
 
         // Uyarı şeridi
         var w = CardPanel(hud, "Warning", new Color(0.2f, 0.05f, 0.04f, 0.9f));
@@ -763,7 +771,7 @@ public partial class GameUI
     }
 
     // Gizli görev kartı (sadece görev sahibi görür) — rol kartının altında
-    Image infectEdge, missionIcon;
+    Image infectEdge, missionIcon, hurtEdge;
     GameObject missionRoot;
     Text missionTitle, missionBody, missionStatus;
     Bar missionReveal;

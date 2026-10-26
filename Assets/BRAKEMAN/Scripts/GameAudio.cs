@@ -12,7 +12,16 @@ public class GameAudio : MonoBehaviour
     public static GameAudio Instance { get; private set; }
 
     readonly Dictionary<string, AudioClip> clips = new Dictionary<string, AudioClip>();
-    AudioSource trainLoop, windLoop, ui;
+    AudioSource trainLoop, windLoop, ui, music;
+    /// <summary>Menü müziğinin en yüksek sesi (Ayarlar'dan değiştirilebilir, kaydedilir).</summary>
+    /// <summary>Intro oynarken menü müziği susar.</summary>
+    public static bool SuppressMusic;
+    static float musicVol = -1f;
+    public static float MusicVolume
+    {
+        get { if (musicVol < 0f) musicVol = PlayerPrefs.GetFloat("brk_music", 0.55f); return musicVol; }
+        set { musicVol = Mathf.Clamp01(value); PlayerPrefs.SetFloat("brk_music", musicVol); }
+    }
 
     public static void Ensure()
     {
@@ -34,6 +43,10 @@ public class GameAudio : MonoBehaviour
 
         windLoop = MakeSource("WindLoop", Clip("wind_loop"), true, 0f);
         ui = MakeSource("UI", null, false, 0f);
+        ui.volume = 1f;          // MakeSource sesi 0 başlatıyor: PlayOneShot buna çarpıldığı için düğme sesleri hiç duyulmuyordu
+        ui.ignoreListenerPause = true;
+        music = MakeSource("MenuMusic", Clip("menu_music"), true, 0f);
+        music.priority = 0;
     }
 
     AudioSource MakeSource(string name, AudioClip clip, bool loop, float spatial)
@@ -70,6 +83,17 @@ public class GameAudio : MonoBehaviour
         var fog = FogSystem.Instance;
         if (fog != null) fogClose = 1f - Mathf.Clamp01(fog.Gap / 200f);
         windLoop.volume = playing ? Mathf.Clamp01(0.08f + k * 0.25f + fogClose * 0.45f) : 0f;
+
+        // Menü müziği: ana menü / lobi / sefer sonu ekranında çalar; oyun başlayınca yavaşça susar
+        if (music != null && music.clip != null)
+        {
+            bool inGame = RoleManager.IsPlaying || SuppressMusic;
+            float target = inGame ? 0f : MusicVolume;
+            music.volume = Mathf.MoveTowards(music.volume, target, Time.unscaledDeltaTime * (inGame ? 0.25f : 0.15f));
+            if (music.volume <= 0.001f && music.isPlaying && inGame) music.Pause();
+            else if (!inGame && !music.isPlaying) music.UnPause();
+            if (!music.isPlaying && !inGame) music.Play();
+        }
     }
 
     // ================= Statik kısayollar =================

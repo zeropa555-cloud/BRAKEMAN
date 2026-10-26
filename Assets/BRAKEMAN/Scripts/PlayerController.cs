@@ -12,7 +12,7 @@ using UnityEngine.Rendering;
 /// = geride kalır.
 /// </summary>
 [RequireComponent(typeof(CharacterController))]
-public class PlayerController : NetworkBehaviour
+public partial class PlayerController : NetworkBehaviour
 {
     public static PlayerController Local { get; private set; }
     public static readonly List<PlayerController> All = new List<PlayerController>();
@@ -39,6 +39,8 @@ public class PlayerController : NetworkBehaviour
     public GameObject handModel;
     [Tooltip("Yakın dövüş aletleri (Art/Models/Weapons/Melee_*). Builder doldurur.")]
     public GameObject shovelModel, wrenchModel, crowbarModel, bayonetModel;
+    [Tooltip("Aşçı'nın tavası ve tüccardan alınan yangın baltası (Blender: kitchen.py).")]
+    public GameObject panModel, axeModel;
     public AudioListener audioListener;
     public Light flashlight;
     public Renderer[] bodyRenderers;
@@ -49,6 +51,10 @@ public class PlayerController : NetworkBehaviour
     public float jumpHeight = 1.1f;
     public float gravity = -22f;
     public float climbSpeed = 3.2f;
+    [Tooltip("Eğilirken yürüme hızı (C bas-bırak ya da Sol Ctrl basılı tut).")]
+    public float crouchSpeed = 2.1f;
+    [Tooltip("Eğilince boy bu oranda kısalır (çarpışma kapsülü + kamera).")]
+    [Range(0.4f, 0.9f)] public float crouchHeightMul = 0.62f;
 
     [Header("Bakış")]
     public float mouseSensitivity = 0.1f;
@@ -79,6 +85,8 @@ public class PlayerController : NetworkBehaviour
 
     /// <summary>Ateşçi: elinde kürek dolusu kömür var mı (sunucu yazar).</summary>
     public readonly NetworkVariable<bool> CarryingCoal = new NetworkVariable<bool>();
+    /// <summary>Elinde servis tabağı (Kitchen.Pack ile: yemek + kalite). Sunucu yazar.</summary>
+    public readonly NetworkVariable<byte> CarryDish = new NetworkVariable<byte>();
     GameObject coalVisual;
     GameObject gunVisual;
     int seenMatchId;
@@ -104,6 +112,16 @@ public class PlayerController : NetworkBehaviour
     public readonly NetworkVariable<bool> Holstered = new NetworkVariable<bool>(false,
         NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
     /// <summary>Nişancı: elindeki silah (1 tüfek, 2 bıçak/süngü).</summary>
+    /// <summary>Eğiliyor (animasyon için herkese görünür).</summary>
+    public readonly NetworkVariable<bool> Crouching = new NetworkVariable<bool>(false,
+        NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
+    /// <summary>Yangın baltası elde (tüccardan alındıysa).</summary>
+    public readonly NetworkVariable<bool> AxeOut = new NetworkVariable<bool>(false,
+        NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
+
+    /// <summary>Elinde görev eşyası ya da servis tabağı: silah / alet kullanılmaz.</summary>
+    public bool HandsFull => SecretMission.LocalHandsBusy || CarryDish.Value != 0;
+
     public readonly NetworkVariable<bool> KnifeOut = new NetworkVariable<bool>(false,
         NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
     /// <summary>Nişancı: süngü tüfeğe takılı (B).</summary>
@@ -134,6 +152,9 @@ public class PlayerController : NetworkBehaviour
     {
         cc = GetComponent<CharacterController>();
         netSync = GetComponent<TrainRelativeSync>();
+        standHeight = cc.height;
+        standCenter = cc.center;
+        if (cameraRoot != null) camStandPos = cameraRoot.localPosition;
     }
 
     public override void OnNetworkSpawn()
@@ -205,6 +226,7 @@ public class PlayerController : NetworkBehaviour
 
         if (IsDead.Value)
         {
+            if (crouched || crouchT > 0f) ResetCrouch();
             UpdateDead();
             return;
         }
@@ -218,6 +240,7 @@ public class PlayerController : NetworkBehaviour
         Gunner(blocked);
         MeleeUpdate(blocked);
         UpdateStamina();
+        UpdateHealth();
         CheckLeftBehind();
     }
 
@@ -296,8 +319,11 @@ public class PlayerController : NetworkBehaviour
         bool sprint = false, jump = false;
 
         var kb = Keyboard.current;
+        bool crouchHold = false;
         if (!blocked && kb != null)
         {
+            if (kb.cKey.wasPressedThisFrame) crouchToggled = !crouchToggled;
+            crouchHold = kb.leftCtrlKey.isPressed;
             if (kb.wKey.isPressed) input.y += 1f;
             if (kb.sKey.isPressed) input.y -= 1f;
             if (kb.dKey.isPressed) input.x += 1f;
@@ -306,9 +332,13 @@ public class PlayerController : NetworkBehaviour
             jump = kb.spaceKey.wasPressedThisFrame;
         }
         input = Vector2.ClampMagnitude(input, 1f);
+        // Koşmaya ya da zıplamaya kalkarsan ayağa kalkarsın (C ile eğildiysen)
+        if ((sprint && input.sqrMagnitude > 0.01f) || jump) crouchToggled = false;
+        bool wantCrouch = crouchToggled || crouchHold;
+        if (crouched) { sprint = false; jump = false; }
         sprinting = sprint && input.sqrMagnitude > 0.01f;
 
-        float speed = (sprint ? sprintSpeed : walkSpeed) * SecretMission.LocalSpeedMul;
+        float speed = (crouched ? crouchSpeed : sprint ? sprintSpeed : walkSpeed) * SecretMission.LocalSpeedMul;
         Vector3 move = (transform.right * input.x + transform.forward * input.y) * speed;
         bool grounded = cc.isGrounded;
 
@@ -327,6 +357,7 @@ public class PlayerController : NetworkBehaviour
             lastGroundWasTrain = true;
             climbingNow = mantleUp;
             SetClimbing(climbingNow);
+            UpdateCrouch(false, dt);
             return;
         }
 
@@ -390,6 +421,60 @@ public class PlayerController : NetworkBehaviour
             cc.enabled = true;
         }
         cc.Move(velocity * dt);
+        UpdateCrouch(wantCrouch && !climbingNow, dt);
+    }
+
+    // ---------------- Eğilme ----------------
+    // C: aç/kapa, Sol Ctrl: basılı tut. Kapsül kısalır (alçak yerlerin altından geçilir), kamera iner,
+    // yavaş yürünür; Shift/Space ayağa kaldırır. Üstün kapalıysa (alçak tavan) kalkamazsın.
+    float standHeight = 2f, crouchT;
+    Vector3 standCenter, camStandPos;
+    bool crouched, crouchToggled;
+    public bool IsCrouched => crouched;
+
+    void UpdateCrouch(bool want, float dt)
+    {
+        if (want) crouched = true;
+        else if (crouched && CanStand()) crouched = false;
+        if (Crouching.Value != crouched) Crouching.Value = crouched;
+
+        float target = crouched ? 1f : 0f;
+        if (Mathf.Approximately(crouchT, target)) return;
+        crouchT = Mathf.MoveTowards(crouchT, target, dt * 7f);
+        ApplyCrouch();
+    }
+
+    void ApplyCrouch()
+    {
+        float e = crouchT * crouchT * (3f - 2f * crouchT);
+        float h = Mathf.Lerp(standHeight, standHeight * crouchHeightMul, e);
+        cc.height = h;
+        cc.center = standCenter - Vector3.up * ((standHeight - h) * 0.5f);   // ayaklar yerde kalsın
+        if (cameraRoot != null) cameraRoot.localPosition = camStandPos - Vector3.up * ((standHeight - h) * 0.92f);
+    }
+
+    void ResetCrouch()
+    {
+        crouched = crouchToggled = false;
+        crouchT = 0f;
+        ApplyCrouch();
+        if (IsOwner && Crouching.Value) Crouching.Value = false;
+    }
+
+    bool CanStand()
+    {
+        float r = cc.radius * 0.9f;
+        Vector3 p = transform.position;
+        Vector3 a = p + cc.center + Vector3.up * (cc.height * 0.5f - cc.radius);          // şimdiki tepe
+        Vector3 b = p + standCenter + Vector3.up * (standHeight * 0.5f - cc.radius);     // ayaktaki tepe
+        if (b.y <= a.y) return true;
+        foreach (var c in Physics.OverlapCapsule(a + Vector3.up * 0.05f, b, r, ~0, QueryTriggerInteraction.Ignore))
+        {
+            if (c == cc || c.transform.IsChildOf(transform)) continue;
+            if (c.GetComponentInParent<PlayerController>() != null || c.GetComponentInParent<BotController>() != null) continue;
+            return false;
+        }
+        return true;
     }
 
     /// <summary>Trende değilsen dünya seni geriye sürükler.</summary>
@@ -669,6 +754,43 @@ public class PlayerController : NetworkBehaviour
         }
     }
 
+    // ---------------- Can (pusudaki zombiler ısırır) ----------------
+    public const float MaxHp = 100f;
+    /// <summary>Yerel can (sahibi tutar). Zombi ısırınca düşer, bir süre ısırılmazsan dolar.</summary>
+    public float Hp { get; private set; } = MaxHp;
+    /// <summary>Son ısırılma zamanı (ekran kırmızı yanıp söner).</summary>
+    public float LastHurt { get; private set; } = -10f;
+
+    [Rpc(SendTo.Owner)]
+    public void ZombieHitRpc(float damage, Vector3 from)
+    {
+        if (IsDead.Value || DevMode.Has(DevMode.God)) return;   // sunum modu: ölümsüzlük
+        Hp = Mathf.Max(0f, Hp - damage);
+        LastHurt = Time.time;
+        AddShake(0.6f);
+        GameAudio.Play("creature_screech", transform.position, 0.7f);
+        // ısırınca biraz geri itilirsin
+        Vector3 push = transform.position - from; push.y = 0f;
+        if (push.sqrMagnitude > 0.001f && cc != null && cc.enabled) cc.Move(push.normalized * 0.35f);
+        if (Hp <= 0f)
+        {
+            if (Supplies.BonusActive(WagonType.Doktor))
+            {
+                Hp = MaxHp;
+                RespawnOnTrain();
+                ShowNotice("Zombiler seni yere serdi... Doktor vagonu seni trene taşıdı!");
+            }
+            else Die("Zombiler seni parçaladı.");
+        }
+        else ShowNotice($"Zombi ısırdı! Can %{Hp:0} — kaç ya da vur!", 2f);
+    }
+
+    void UpdateHealth()
+    {
+        if (Hp < MaxHp && Time.time - LastHurt > 6f)
+            Hp = Mathf.Min(MaxHp, Hp + 6f * Time.deltaTime);
+    }
+
     // ---------------- Ölüm (Doktor vagonu yoksa) ----------------
     void Die(string reason)
     {
@@ -708,6 +830,8 @@ public class PlayerController : NetworkBehaviour
 
     public void RespawnOnTrain()
     {
+        ResetCrouch();
+        Hp = MaxHp;
         Vector3 pos;
         Quaternion rot;
         var tb = TrainBody.Instance;
@@ -730,7 +854,7 @@ public class PlayerController : NetworkBehaviour
     {
         bool isGunner = RoleManager.IsPlaying && RoleManager.LocalRole == PlayerRole.Nisanci;
         if (isGunner && gunVisual == null) CreateGunVisual();
-        bool rifleOut = isGunner && !KnifeOut.Value && !climbingNow && !SecretMission.LocalHandsBusy && !FlareBusy;   // merdivende / elinde görev eşyası / fişek tabancası varken eller dolu
+        bool rifleOut = isGunner && !KnifeOut.Value && !AxeOut.Value && !climbingNow && !HandsFull && !FlareBusy;   // merdivende / elinde görev eşyası / fişek tabancası varken eller dolu
         UpdateFlare(blocked);
         if (gunVisual != null && gunVisual.activeSelf != rifleOut) gunVisual.SetActive(rifleOut);
 
@@ -773,7 +897,7 @@ public class PlayerController : NetworkBehaviour
         var mouse = Mouse.current;
         var kb = Keyboard.current;
 
-        if (!isGunner || KnifeOut.Value || climbingNow || SecretMission.LocalHandsBusy) return; // yakın dövüş / bıçak: MeleeUpdate
+        if (!isGunner || KnifeOut.Value || AxeOut.Value || climbingNow || HandsFull) return; // yakın dövüş / bıçak / balta: MeleeUpdate
 
         // G: fişek tabancası — sadece dışarıda (çatı, vagon arası, platform, yer)
         if (kb != null && kb.gKey.wasPressedThisFrame && !FlareBusy && !a.Reloading)
@@ -962,8 +1086,10 @@ public class PlayerController : NetworkBehaviour
         get
         {
             bool g = RoleManager.IsPlaying && RoleManager.LocalRole == PlayerRole.Nisanci;
-            if (!g) return MeleeStats.Of(CurrentMelee).name + "  ·  SOL TIK";
-            if (KnifeOut.Value) return "Bıçak (süngü)  ·  SOL TIK  ·  1 tüfek";
+            string axe = Economy.HasAxe ? (g ? "  ·  3 balta" : "  ·  X değiştir") : "";
+            if (!g) return MeleeStats.Of(CurrentMelee).name + "  ·  SOL TIK" + axe;
+            if (AxeOut.Value) return "Yangın Baltası  ·  SOL TIK  ·  1 tüfek";
+            if (KnifeOut.Value) return "Bıçak (süngü)  ·  SOL TIK  ·  1 tüfek" + axe;
             return (BayonetOn.Value ? "Tüfekte süngü  ·  V" : "Dipçik  ·  V  ·  B süngü tak") + "  ·  2 bıçak";
         }
     }
@@ -995,13 +1121,22 @@ public class PlayerController : NetworkBehaviour
         {
             if (!gunner && kb.xKey.wasPressedThisFrame)
             {
-                Holstered.Value = !Holstered.Value;
-                ShowNotice(Holstered.Value ? "Aleti kılıfına koydun — yumrukla vurursun (X)" : MeleeStats.Of(MeleeStats.ForRole(role)).name + " elinde (X)", 1.8f);
+                // alet → (balta varsa) balta → yumruk → alet
+                if (Economy.HasAxe && !Holstered.Value && !AxeOut.Value) { AxeOut.Value = true; ShowNotice("Yangın baltası elinde (X)", 1.8f); }
+                else if (AxeOut.Value) { AxeOut.Value = false; Holstered.Value = true; ShowNotice("Yumrukla vurursun (X)", 1.8f); }
+                else
+                {
+                    Holstered.Value = !Holstered.Value;
+                    ShowNotice(Holstered.Value ? "Aleti kılıfına koydun — yumrukla vurursun (X)" : MeleeStats.Of(MeleeStats.ForRole(role)).name + " elinde (X)", 1.8f);
+                }
             }
-            if (gunner && kb.digit1Key.wasPressedThisFrame && KnifeOut.Value) KnifeOut.Value = false;
+            if (!Economy.HasAxe && AxeOut.Value) AxeOut.Value = false;
+            if (gunner && kb.digit1Key.wasPressedThisFrame && (KnifeOut.Value || AxeOut.Value)) { KnifeOut.Value = false; AxeOut.Value = false; }
+            if (gunner && kb.digit3Key.wasPressedThisFrame && Economy.HasAxe && !AxeOut.Value) { AxeOut.Value = true; KnifeOut.Value = false; }
             if (gunner && kb.digit2Key.wasPressedThisFrame && !KnifeOut.Value)
             {
                 KnifeOut.Value = true;
+                AxeOut.Value = false;
                 if (BayonetOn.Value) { BayonetOn.Value = false; ShowNotice("Süngüyü tüfekten söktün — bıçak elinde (sol tık)", 1.8f); }
             }
             if (gunner && kb.bKey.wasPressedThisFrame && Time.time > bayonetBusy)
@@ -1013,8 +1148,10 @@ public class PlayerController : NetworkBehaviour
             }
         }
 
-        bool busy = SecretMission.LocalHandsBusy || FlareBusy;   // elinde paket / VIP'nin yemeği / fişek tabancası
-        MeleeKind kind = gunner ? (KnifeOut.Value && !busy ? MeleeKind.Sungu : BayonetOn.Value ? MeleeKind.SunguTufek : MeleeKind.Yumruk)
+        bool busy = HandsFull || FlareBusy;   // elinde paket / tabak / fişek tabancası
+        bool axe = AxeOut.Value && Economy.HasAxe && !busy && !CarryingCoal.Value;
+        MeleeKind kind = axe ? MeleeKind.Balta
+                       : gunner ? (KnifeOut.Value && !busy ? MeleeKind.Sungu : BayonetOn.Value ? MeleeKind.SunguTufek : MeleeKind.Yumruk)
                        : (Holstered.Value || CarryingCoal.Value || busy) ? MeleeKind.Yumruk : MeleeStats.ForRole(role);
         CurrentMelee = kind;
         UpdateMeleeView(kind, gunner);
@@ -1023,7 +1160,7 @@ public class PlayerController : NetworkBehaviour
         var a = Armory.Instance;
         if (a == null) return;
         // Nişancı: tüfek elindeyken V (süngü takılıysa dürt, değilse dipçik); bıçak elindeyken sol tık
-        bool attack = gunner && !KnifeOut.Value ? kb != null && kb.vKey.wasPressedThisFrame
+        bool attack = gunner && !KnifeOut.Value && kind != MeleeKind.Balta ? kb != null && kb.vKey.wasPressedThisFrame
                                                 : mouse != null && mouse.leftButton.wasPressedThisFrame;
         if (!attack || Time.time < nextSwing) return;
 
@@ -1053,6 +1190,8 @@ public class PlayerController : NetworkBehaviour
             case MeleeKind.Kurek: return shovelModel;
             case MeleeKind.Anahtar: return wrenchModel;
             case MeleeKind.Levye: return crowbarModel;
+            case MeleeKind.Tava: return panModel;
+            case MeleeKind.Balta: return axeModel;
             default: return null;
         }
     }
@@ -1083,7 +1222,7 @@ public class PlayerController : NetworkBehaviour
         float s = SwingCurve(swingT);
 
         // --- elde alet (Nişancı olmayanlar) ---
-        var model = gunner ? null : MeleeModelFor(kind);
+        var model = gunner && kind != MeleeKind.Balta ? null : MeleeModelFor(kind);
         if (meleeViewKind != kind || (meleeView == null) != (model == null))
         {
             if (meleeView != null) Destroy(meleeView);
@@ -1099,6 +1238,8 @@ public class PlayerController : NetworkBehaviour
             {
                 case MeleeKind.Kurek:   p0 = new Vector3(0.30f, -0.40f, 0.42f); e0 = new Vector3(-38f, -18f, -12f); p1 = new Vector3(0.05f, -0.30f, 0.6f);  e1 = new Vector3(35f, 30f, -55f); break;
                 case MeleeKind.Anahtar: p0 = new Vector3(0.26f, -0.30f, 0.42f); e0 = new Vector3(-62f, -12f, 0f);   p1 = new Vector3(0.12f, -0.26f, 0.55f); e1 = new Vector3(30f, 8f, 0f);     break;
+                case MeleeKind.Tava:    p0 = new Vector3(0.24f, -0.28f, 0.38f); e0 = new Vector3(-55f, -20f, 10f);  p1 = new Vector3(0.06f, -0.22f, 0.55f); e1 = new Vector3(35f, 15f, -20f);   break;
+                case MeleeKind.Balta:   p0 = new Vector3(0.28f, -0.24f, 0.40f); e0 = new Vector3(-72f, -14f, 8f);   p1 = new Vector3(0.08f, -0.32f, 0.62f); e1 = new Vector3(42f, 10f, -8f);    break;
                 default:                p0 = new Vector3(0.24f, -0.32f, 0.36f); e0 = new Vector3(-12f, -6f, 0f);    p1 = new Vector3(0.10f, -0.22f, 0.75f); e1 = new Vector3(2f, 2f, 0f);      break; // levye: dürt
             }
             float speed = cc != null ? new Vector2(cc.velocity.x, cc.velocity.z - (lastGroundWasTrain ? TrainController.CurrentSpeed : 0f)).magnitude : 0f;
@@ -1122,7 +1263,7 @@ public class PlayerController : NetworkBehaviour
             if (knifeView == null) { knifeView = ViewInstance(bayonetModel, "Knife_View"); knifeView.SetActive(false); }
 
             // bıçak elde (2): sağ altta tutulur, sol tıkla ileri saplar
-            bool knife = KnifeOut.Value && !IsDead.Value && RoleManager.IsPlaying && !climbingNow && !SecretMission.LocalHandsBusy;
+            bool knife = KnifeOut.Value && !AxeOut.Value && !IsDead.Value && RoleManager.IsPlaying && !climbingNow && !HandsFull;
             if (knifeView.activeSelf != knife) knifeView.SetActive(knife);
             if (knife)
             {

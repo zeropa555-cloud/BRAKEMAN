@@ -54,6 +54,11 @@ ModelImporter:
       assembly: UnityEngine.CoreModule
       name: GearSoot
     second: {fileID: 2100000, guid: 7bd4ffd02c1e8ea4ca614016f2889a70, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: GearWhite
+    second: {fileID: 2100000, guid: ded31e56f06c58042bdb3e8e1cb7d99d, type: 2}
   materials:
     materialImportMode: 1
     materialName: 0

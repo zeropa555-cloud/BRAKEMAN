@@ -143,6 +143,11 @@ public class SecretMission : NetworkBehaviour
         if (kind != MissionKind.Koruyucu && Spots().Count < Pieces) kind = MissionKind.Koruyucu;
         if (kind == MissionKind.Koruyucu && !PickVip(out _)) return;
 
+        Begin(holder, kind);
+    }
+
+    void Begin(PlayerController holder, MissionKind kind)
+    {
         Holder.Value = holder.OwnerClientId;
         Kind.Value = kind;
         startDistance = TrainController.CurrentDistance;
@@ -467,6 +472,11 @@ public class SecretMission : NetworkBehaviour
             HolderNotice($"Paket saklandı ({Progress.Value}/{Pieces}).");
             return;
         }
+        SmuggleDone();
+    }
+
+    void SmuggleDone()
+    {
         // hepsi saklandı: kendine hafif adım, takıma karaborsadan bedava geliştirme
         Result.Value = MissionResult.Basarili;
         Rewarded.Value = true;
@@ -511,6 +521,11 @@ public class SecretMission : NetworkBehaviour
             HolderNotice($"VIP bunu istemiyor — {ItemName(VipNeed.Value)} istiyor.");
             return;
         }
+        DoServe();
+    }
+
+    void DoServe()
+    {
         bool late = VipWait.Value < 0f;
         Carry.Value = MissionItem.Yok;
         VipNeed.Value = MissionItem.Yok;
@@ -550,6 +565,108 @@ public class SecretMission : NetworkBehaviour
                 : $"{who}: \"Beni ısırmışlardı...\" Panzehir parçaları işaretlendi.");
         else if (k == MissionKind.Koruyucu)
             RoleManager.Instance?.Announce($"{who}: \"{VipId.Value / 100 + 1}. vagonda bir VIP var, ona ben bakıyorum — ben giderken işime bakın!\"");
+    }
+
+    // =====================================================================
+    // Sunum modu (sadece kurucu): görevi seç, adım adım ilerlet, bitir
+    // =====================================================================
+
+    /// <summary>Sunucu: bu oyuncuya bu görevi ver (öncekini siler).</summary>
+    public bool DevAssign(MissionKind kind, ulong holderId)
+    {
+        if (!IsServer || kind == MissionKind.Yok) return false;
+        var holder = PlayerController.FindByClient(holderId);
+        if (holder == null) return false;
+        if (kind == MissionKind.Koruyucu && !PickVip(out _)) return false;
+        if (kind != MissionKind.Koruyucu && Spots().Count < Pieces) return false;
+        ResetState();
+        Begin(holder, kind);
+        if (kind == MissionKind.Koruyucu) nextNeedAt = Time.time + 3f;   // ilk istek hemen gelsin
+        return true;
+    }
+
+    /// <summary>Sunucu: görevin bir sonraki adımını kendiliğinden yap.</summary>
+    public void DevStep()
+    {
+        if (!IsServer || Kind.Value == MissionKind.Yok) return;
+        switch (Kind.Value)
+        {
+            case MissionKind.Isirilmis:
+            {
+                if (Progress.Value >= Pieces) return;
+                int id = FirstSpot();
+                if (id >= 0) SpotMask.Value &= ~(1 << id);
+                Progress.Value++;
+                HolderNotice($"Panzehir parçası ({Progress.Value}/{Pieces})");
+                if (Progress.Value >= Pieces) Cure();
+                break;
+            }
+            case MissionKind.Kacakci:
+            {
+                if (Result.Value != MissionResult.Suruyor) return;
+                if (Carry.Value == MissionItem.Paket)
+                {
+                    Carry.Value = MissionItem.Yok;
+                    Progress.Value++;
+                    if (Progress.Value < Pieces) HolderNotice($"Paket saklandı ({Progress.Value}/{Pieces}).");
+                    else SmuggleDone();
+                }
+                else
+                {
+                    int id = FirstSpot();
+                    if (id >= 0) SpotMask.Value &= ~(1 << id);
+                    Carry.Value = MissionItem.Paket;
+                    HolderNotice("Paketi aldın — kimse görmeden gizli bölmeye sakla.");
+                }
+                break;
+            }
+            case MissionKind.Koruyucu:
+            {
+                if (Result.Value != MissionResult.Suruyor) return;
+                if (VipNeed.Value == MissionItem.Yok)
+                {
+                    VipNeed.Value = (MissionItem)Random.Range(1, 4);
+                    VipWait.Value = vipPatience;
+                    HolderNotice($"VIP bir şey istiyor: {ItemName(VipNeed.Value)}! Büfe {BuffetWagonText()}.");
+                }
+                else
+                {
+                    Carry.Value = MissionItem.Yok;
+                    DoServe();
+                }
+                break;
+            }
+        }
+    }
+
+    /// <summary>Sunucu: görevi baştan sona başarıyla bitir (ödüller dahil).</summary>
+    public void DevComplete()
+    {
+        if (!IsServer || Kind.Value == MissionKind.Yok) return;
+        if (Kind.Value == MissionKind.Koruyucu)
+        {
+            if (Result.Value != MissionResult.Suruyor) return;
+            for (int i = 0; i < 3; i++) { if (VipNeed.Value == MissionItem.Yok) DevStep(); DevStep(); }
+            Satisfaction.Value = 100f;
+            Result.Value = MissionResult.Basarili;
+            Rewarded.Value = true;
+            BonusSaved.Value = 5;
+            VipNeed.Value = MissionItem.Yok;
+            Carry.Value = MissionItem.Yok;
+            RoleManager.Instance?.Announce("VIP yolcu çok memnun: maiyetiyle birlikte kurtarılacaklar listesine eklendi (+5)!");
+            return;
+        }
+        for (int i = 0; i < 8 && Result.Value == MissionResult.Suruyor; i++) DevStep();
+    }
+
+    /// <summary>Sunucu: tren ışınlanınca enfeksiyon mesafesi zıplamasın.</summary>
+    public void DevShift(float delta) => startDistance += delta;
+
+    int FirstSpot()
+    {
+        int mask = SpotMask.Value;
+        for (int i = 0; i < 31; i++) if ((mask & (1 << i)) != 0) return i;
+        return -1;
     }
 
     void HolderNotice(string msg)

@@ -1,0 +1,346 @@
+fileFormatVersion: 2
+guid: a1acb2778e414cf438d67571f1a39249
+ModelImporter:
+  serializedVersion: 24600
+  internalIDToNameTable: []
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: TBark
+    second: {fileID: 2100000, guid: 528b7dae5fd78ff45afbabb1d7eb9e12, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: TBedding
+    second: {fileID: 2100000, guid: 3a75a0ee6736f224c89c8c7efb8b2b6d, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: TBottle
+    second: {fileID: 2100000, guid: 9ec7cb49addc33b4186efba1c45d7340, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: TBrass
+    second: {fileID: 2100000, guid: a4a396f875d8bb54d80a858e81222a0b, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: TBrick
+    second: {fileID: 2100000, guid: 38a98675493415a4094787b9e29b4ab8, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: TBrickDark
+    second: {fileID: 2100000, guid: 88e7efb9940db8d4c987bc72d7882cc7, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: TCardboard
+    second: {fileID: 2100000, guid: 0d3ff43bb211d23418c598dd1f720907, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: TChrome
+    second: {fileID: 2100000, guid: 4cd82a114e4071e4dbbcba35e7661461, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: TCoal
+    second: {fileID: 2100000, guid: 5d049e65a92d58347a955819a86c02e0, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: TConcrete
+    second: {fileID: 2100000, guid: 682f1ecc66723c34a82b350953921c0f, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: TDirt
+    second: {fileID: 2100000, guid: ca92d4166c48cfa439076597936b9c27, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: TFabricBlue
+    second: {fileID: 2100000, guid: b294f470cb7a5a84892c1d44879f6739, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: TFabricRed
+    second: {fileID: 2100000, guid: dd0827f45573ba843b08d05220894b12, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: TFloorTile
+    second: {fileID: 2100000, guid: 5c6d57ade851f2a4791e8d85a9e9308a, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: TFloorWood
+    second: {fileID: 2100000, guid: 75c4bdb89e8f3474d9b95896dd53f207, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: TGlass
+    second: {fileID: 2100000, guid: 0b0865f31c0ffb14eb6dc2f1a663651f, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: TGlowWarm
+    second: {fileID: 2100000, guid: 8ba523815d49efd46bdac5ebe404e6a6, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: THay
+    second: {fileID: 2100000, guid: 64366b3ccff36c94487a9ed155379887, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: TIron
+    second: {fileID: 2100000, guid: 7b6a26c62a532de4b9655ed1e86e11e5, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: TLeaf
+    second: {fileID: 2100000, guid: 1af0ed477a64aff499163243342a15a0, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: TLeafDark
+    second: {fileID: 2100000, guid: cc04f8c03d8df6648a34fbd2ae3dc3b6, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: TOlive
+    second: {fileID: 2100000, guid: 9a7130019bc0bd3498b4cce5e0dc100b, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: TPaintBlack
+    second: {fileID: 2100000, guid: 02772c68b9c52aa49905378e1eb482a9, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: TPaintBlue
+    second: {fileID: 2100000, guid: 6a75b9fe7766882478c37760c9c793ee, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: TPaintGreen
+    second: {fileID: 2100000, guid: 895f22eb1a1d7eb47ba5a8a7f9f12fc0, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: TPaintRed
+    second: {fileID: 2100000, guid: 1d26383903dd17b46a0e6f50ec2503d6, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: TPaintWhite
+    second: {fileID: 2100000, guid: 4d401ff6f7dc9e1488078c2f56ab000c, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: TPaintYellow
+    second: {fileID: 2100000, guid: ad0bd79860785ab4495145a6c1a0d832, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: TPaper
+    second: {fileID: 2100000, guid: 027d368347e21b5458cccd01fcc936cb, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: TPlaster
+    second: {fileID: 2100000, guid: 9c9a620de8daf654e954959ec668db80, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: TPlasterBlue
+    second: {fileID: 2100000, guid: 37f05bfee9e1c3348a29116a2df3cf1c, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: TPlasterGreen
+    second: {fileID: 2100000, guid: b316d33835967054d943186ab2aabf0a, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: TPlasterPink
+    second: {fileID: 2100000, guid: 55a3839cc4321e44a93bb289cd63b09d, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: TRoofSlate
+    second: {fileID: 2100000, guid: 1f78061e998935340a2599f1f3300481, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: TRoofTile
+    second: {fileID: 2100000, guid: 900c755cf7b3b9147bde933136f0b7f6, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: TRoofTin
+    second: {fileID: 2100000, guid: 9661763eb7a3a4841af60b88caf82533, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: TRug
+    second: {fileID: 2100000, guid: 857f9adbde2a4204b9e7b95132c7fe14, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: TRust
+    second: {fileID: 2100000, guid: 5c6bf9a764c08c649961784a7058fa5a, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: TSandbag
+    second: {fileID: 2100000, guid: 377f892653361624e98932f4c2ab6026, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: TStone
+    second: {fileID: 2100000, guid: 09b172db7849efc47b407d4048366999, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: TStoneDark
+    second: {fileID: 2100000, guid: 52e73e8c278d8ec4785238d1cacca4a6, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: TTimber
+    second: {fileID: 2100000, guid: aad1e676dd6c20d4a834ea563174a967, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: TWood
+    second: {fileID: 2100000, guid: 274d152529c0cd040b3ec93934d887e6, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: TWoodDark
+    second: {fileID: 2100000, guid: d35c5917787c1384eb9a8e2603320192, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: TWoodGrey
+    second: {fileID: 2100000, guid: 531be3ed65a167e40b3e51ea6167b5fc, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: TWoodLight
+    second: {fileID: 2100000, guid: a47e6ed1ee5fdd3488e3bcb9f9295ab0, type: 2}
+  materials:
+    materialImportMode: 1
+    materialName: 0
+    materialSearch: 1
+    materialLocation: 1
+    searchTexturesGlobally: 0
+  animations:
+    legacyGenerateAnimations: 4
+    bakeSimulation: 0
+    resampleCurves: 1
+    optimizeGameObjects: 0
+    removeConstantScaleCurves: 0
+    motionNodeName: 
+    animationImportErrors: 
+    animationImportWarnings: 
+    animationRetargetingWarnings: 
+    animationDoRetargetingWarnings: 0
+    importAnimatedCustomProperties: 0
+    importConstraints: 0
+    animationCompression: 1
+    animationRotationError: 0.5
+    animationPositionError: 0.5
+    animationScaleError: 0.5
+    animationWrapMode: 0
+    extraExposedTransformPaths: []
+    extraUserProperties: []
+    clipAnimations: []
+    isReadable: 0
+  meshes:
+    lODScreenPercentages: []
+    globalScale: 1
+    meshCompression: 0
+    addColliders: 0
+    useSRGBMaterialColor: 1
+    sortHierarchyByName: 1
+    preBakeConvexCollisionMesh: 0
+    preBakeTriangleCollisionMesh: 0
+    importPhysicalCameras: 1
+    importVisibility: 1
+    importBlendShapes: 1
+    importCameras: 1
+    importLights: 1
+    nodeNameCollisionStrategy: 1
+    fileIdsGeneration: 2
+    swapUVChannels: 0
+    generateSecondaryUV: 0
+    useFileUnits: 1
+    keepQuads: 0
+    weldVertices: 1
+    bakeAxisConversion: 0
+    preserveHierarchy: 0
+    skinWeightsMode: 0
+    maxBonesPerVertex: 4
+    minBoneWeight: 0.001
+    optimizeBones: 1
+    generateMeshLods: 0
+    meshLodGenerationFlags: 0
+    maximumMeshLod: -1
+    importUVs: -1
+    importVertexColors: 1
+    meshOptimizationFlags: -1
+    indexFormat: 0
+    secondaryUVAngleDistortion: 8
+    secondaryUVAreaDistortion: 15.000001
+    secondaryUVHardAngle: 88
+    secondaryUVMarginMethod: 1
+    secondaryUVMinLightmapResolution: 40
+    secondaryUVMinObjectScale: 1
+    secondaryUVPackMargin: 4
+    useFileScale: 1
+    strictVertexDataChecks: 0
+  tangentSpace:
+    normalSmoothAngle: 60
+    normalImportMode: 0
+    tangentImportMode: 3
+    normalCalculationMode: 4
+    legacyComputeAllNormalsFromSmoothingGroupsWhenMeshHasBlendShapes: 0
+    blendShapeNormalImportMode: 1
+    normalSmoothingSource: 0
+    calculateBlendshapeNormalsDeltaFromImportedNormals: 0
+  referencedClips: []
+  importAnimation: 1
+  humanDescription:
+    serializedVersion: 3
+    human: []
+    skeleton: []
+    armTwist: 0.5
+    foreArmTwist: 0.5
+    upperLegTwist: 0.5
+    legTwist: 0.5
+    armStretch: 0.05
+    legStretch: 0.05
+    feetSpacing: 0
+    globalScale: 1
+    rootMotionBoneName: 
+    hasTranslationDoF: 0
+    hasExtraRoot: 0
+    skeletonHasParents: 1
+  lastHumanDescriptionAvatarSource: {instanceID: 0}
+  autoGenerateAvatarMappingIfUnspecified: 1
+  animationType: 2
+  humanoidOversampling: 1
+  avatarSetup: 0
+  addHumanoidExtraRootOnlyWhenUsingAvatar: 1
+  importBlendShapeDeformPercent: 1
+  remapMaterialsIfMaterialImportModeIsNone: 0
+  additionalBone: 0
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 

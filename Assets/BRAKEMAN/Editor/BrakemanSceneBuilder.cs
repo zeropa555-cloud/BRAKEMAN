@@ -11,7 +11,7 @@ using UnityEngine.Rendering;
 /// Malzemeleri, prefabları (Player, TrainNet, Train, Station), ağ ayarlarını ve oyun sahnesini kodla kurar.
 /// Var olan prefablara DOKUNMAZ (elle yaptığın ayarlar korunur). Sıfırlamak için menüdeki 2. seçenek.
 /// </summary>
-public static class BrakemanSceneBuilder
+public static partial class BrakemanSceneBuilder
 {
     const string RootDir = "Assets/BRAKEMAN";
     const string MatDir = RootDir + "/Materials";
@@ -72,6 +72,8 @@ public static class BrakemanSceneBuilder
         // Yağma yerleşimi: bir kere kurulur, sonra elle düzenleyebilirsin (Prefabs/Settlement)
         GameObject settlement = force || !Exists(SettlementPath) || Load(SettlementPath).transform.Find("V2_Buildings") == null
             ? BuildSettlementPrefab() : Load(SettlementPath);
+        // Yeni yerleşimler (Blender town.py): köy / kasaba / garnizon — istasyon adına göre seçilir
+        var towns = BuildTownPrefabs(force);
         GameObject bot = force || !Exists(BotPath) ? BuildBotPrefab() : Load(BotPath);
         GameObject creature = force || !Exists(CreaturePath) ? BuildCreaturePrefab() : Load(CreaturePath);
 
@@ -90,10 +92,17 @@ public static class BrakemanSceneBuilder
         UpgradeCab();
         UpgradeCabShell();
         UpgradeWagonShell();
+        UpgradeDiningCar();      // yemekli vagon (dış detaylardan önce: yeni bağlantı da modelini alsın)
+        UpgradeKitchenFit();     // mutfak eşyaları duvardan/pencere pervazından ayrılır
         UpgradeExterior();
         UpgradeMissions();
         UpgradeFx();
         UpgradeFlareGun();
+        UpgradeKitchenGear();
+        UpgradeShopStall();
+        UpgradeTurrets();
+        UpgradeArmsDealer();
+        UpgradeLocoSmoke();
         player = Load(PlayerPath);
         bot = Load(BotPath);
         creature = Load(CreaturePath);
@@ -151,8 +160,9 @@ public static class BrakemanSceneBuilder
             s.distance = stationDefs[i].dist;
             s.safeZone = stationDefs[i].safe;
             s.optional = stationDefs[i].optional;
-            if (!stationDefs[i].safe && settlement != null)
-                PrefabUtility.InstantiatePrefab(settlement, inst.transform);
+            var settle = SettlementFor(stationDefs[i].name, towns, settlement);
+            if (!stationDefs[i].safe && settle != null)
+                PrefabUtility.InstantiatePrefab(settle, inst.transform);
             PrefabUtility.RecordPrefabInstancePropertyModifications(s);
             stations[i] = s;
         }
@@ -190,6 +200,9 @@ public static class BrakemanSceneBuilder
         boot.menuCamera = cam;
         gameGo.AddComponent<BrakemanNetwork>();
         gameGo.AddComponent<GameUI>();
+
+        // Açılış sahnesi (intro) seti: haritanın uzağında, sadece oyun açılınca oynar
+        PlaceIntro(player, creature, train);
 
         EditorSceneManager.SaveScene(scene, ScenePath);
         EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) };
@@ -475,6 +488,20 @@ public static class BrakemanSceneBuilder
             Ensure<FogSystem>(root);
             Ensure<Supplies>(root);
             Ensure<EventDirector>(root);
+            Ensure<RandomEvents>(root);
+            Ensure<Economy>(root);
+            var kit = Ensure<Kitchen>(root);
+            {
+                string kd = RootDir + "/Art/Models/Kitchen";
+                if (Load($"{kd}/Dish_Cay.fbx") != null)
+                {
+                    foreach (var n in new[] { "Dish_Cay", "Dish_Sandvic", "Dish_Menemen", "Dish_Kofte" }) SetupImportMats($"{kd}/{n}.fbx", KitchenMatDefs, "Kitchen");
+                    if (kit.cayModel == null) kit.cayModel = Load($"{kd}/Dish_Cay.fbx");
+                    if (kit.sandvicModel == null) kit.sandvicModel = Load($"{kd}/Dish_Sandvic.fbx");
+                    if (kit.menemenModel == null) kit.menemenModel = Load($"{kd}/Dish_Menemen.fbx");
+                    if (kit.kofteModel == null) kit.kofteModel = Load($"{kd}/Dish_Kofte.fbx");
+                }
+            }
             PrefabUtility.SaveAsPrefabAsset(root, TrainNetPath);
         }
         finally
@@ -2714,7 +2741,7 @@ public static class BrakemanSceneBuilder
 
     static void UpgradeGear()
     {
-        string[] roleChars = { "Casual_Male", "Worker_Male", "Casual_Bald", "Worker_Female", "Soldier_Male" };
+        string[] roleChars = { "Casual_Male", "Worker_Male", "Casual_Bald", "Worker_Female", "Soldier_Male", "Casual2_Male" };
         var defs = new (string name, Color c, float metal, float smooth)[]
         {
             ("GearLeather", new Color(0.24f, 0.14f, 0.08f), 0f, 0.35f),
@@ -2727,6 +2754,7 @@ public static class BrakemanSceneBuilder
             ("GearSoot", new Color(0.05f, 0.05f, 0.05f), 0f, 0.05f),
             ("GearCanvas", new Color(0.3f, 0.27f, 0.18f), 0f, 0.1f),
             ("GearLamp", new Color(1f, 0.78f, 0.42f), 0f, 0.7f),
+            ("GearWhite", new Color(0.88f, 0.86f, 0.8f), 0f, 0.2f),
         };
         var assets = new Dictionary<string, GameObject>();
         foreach (var c in roleChars)
@@ -2753,72 +2781,80 @@ public static class BrakemanSceneBuilder
                     bool has = false;
                     foreach (var t in inst.GetComponentsInChildren<Transform>(true)) if (t.name.StartsWith("G__")) { has = true; break; }
                     if (has) continue; // takılmış: elle ayarın korunur
-
-                    // Kemikleri bağlama (bind) pozuna al: Blender'daki dinlenme pozuyla birebir aynı olsun.
-                    // (Prefabtaki varsayılan duruş bir animasyon karesi olabilir.) İş bitince geri yüklenir.
-                    var smr = inst.GetComponentInChildren<SkinnedMeshRenderer>(true);
-                    var saved = new List<(Transform t, Vector3 p, Quaternion r)>();
-                    if (smr != null && smr.sharedMesh != null && smr.bones != null && smr.sharedMesh.bindposes.Length == smr.bones.Length)
-                    {
-                        var order = new List<int>();
-                        for (int b = 0; b < smr.bones.Length; b++) if (smr.bones[b] != null) order.Add(b);
-                        int Depth(Transform t) { int d = 0; while (t != null) { d++; t = t.parent; } return d; }
-                        order.Sort((x, y) => Depth(smr.bones[x]).CompareTo(Depth(smr.bones[y])));
-                        foreach (int b in order) saved.Add((smr.bones[b], smr.bones[b].localPosition, smr.bones[b].localRotation));
-                        foreach (int b in order)
-                        {
-                            Matrix4x4 m = smr.transform.localToWorldMatrix * smr.sharedMesh.bindposes[b].inverse;
-                            smr.bones[b].SetPositionAndRotation(m.GetColumn(3), m.rotation);
-                        }
-                    }
-
-                    var J = ReadGearBones(System.IO.Path.Combine(Application.dataPath, $"BRAKEMAN/Art/Characters/Gear/Gear_{roleChars[i]}.json"));
-                    Transform hips = FindBone(inst, "Hips"), head = FindBone(inst, "Head"), fl = FindBone(inst, "Fist.L"), fr = FindBone(inst, "Fist.R");
-                    if (hips == null || head == null || fl == null || fr == null || !J.ContainsKey("Hips") || !J.ContainsKey("Head")
-                        || !J.ContainsKey("Fist.L") || !J.ContainsKey("Fist.R"))
-                    {
-                        Debug.LogWarning($"BRAKEMAN: {roleChars[i]} kemikleri bulunamadı.");
-                        foreach (var sv in saved) { sv.t.localPosition = sv.p; sv.t.localRotation = sv.r; }
-                        continue;
-                    }
-
-                    // Blender (json) uzayından karakterin dünyasına: ölçek + dönüş + öteleme
-                    Vector3 hj = J["Hips"], tj = J["Head"];
-                    float sc = (head.position - hips.position).magnitude / Mathf.Max(1e-5f, (tj - hj).magnitude);
-                    Quaternion Frame(Vector3 h, Vector3 t, Vector3 l, Vector3 r)
-                    {
-                        Vector3 up = (t - h).normalized;
-                        Vector3 lat = Vector3.ProjectOnPlane(r - l, up).normalized;
-                        return Quaternion.LookRotation(Vector3.Cross(lat, up), up);
-                    }
-                    Quaternion R = Frame(hips.position, head.position, fl.position, fr.position)
-                                   * Quaternion.Inverse(Frame(hj, tj, J["Fist.L"], J["Fist.R"])); // bind pozda (T) eller yanda
-
-                    var gear = (GameObject)PrefabUtility.InstantiatePrefab(assets[roleChars[i]]);
-                    PrefabUtility.UnpackPrefabInstance(gear, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
-                    gear.transform.SetParent(inst, false);
-                    gear.transform.rotation = R;
-                    gear.transform.localScale = Vector3.one * (sc / Mathf.Max(1e-5f, inst.lossyScale.x));
-                    gear.transform.position = hips.position - R * (hj * sc);
-                    foreach (var c in gear.GetComponentsInChildren<Collider>(true)) Object.DestroyImmediate(c);
-
-                    var parts = new List<Transform>();
-                    foreach (Transform c in gear.transform) parts.Add(c);
-                    foreach (var p in parts)
-                    {
-                        var seg = p.name.Split(new[] { "__" }, System.StringSplitOptions.None);
-                        var bone = seg.Length >= 3 ? FindBone(inst, seg[1]) : null;
-                        p.SetParent(bone != null ? bone : inst, true);
-                        foreach (var r in p.GetComponentsInChildren<Renderer>(true)) r.shadowCastingMode = ShadowCastingMode.On;
-                    }
-                    Object.DestroyImmediate(gear);
-                    // kemikleri eski duruşuna döndür (eşyalar kemiklerle birlikte gider)
-                    foreach (var sv in saved) { sv.t.localPosition = sv.p; sv.t.localRotation = sv.r; }
+                    AttachGear(inst, roleChars[i], assets[roleChars[i]]);
                 }
                 PrefabUtility.SaveAsPrefabAsset(root, path);
             }
             finally { PrefabUtility.UnloadPrefabContents(root); }
         }
+    }
+
+
+    /// <summary>Blender gear.py eşyalarını bir karakter örneğinin kemiklerine tak (bir kere).</summary>
+    static void AttachGear(Transform inst, string charName, GameObject asset)
+    {
+        foreach (var t in inst.GetComponentsInChildren<Transform>(true)) if (t.name.StartsWith("G__")) return;
+
+        // Kemikleri bağlama (bind) pozuna al: Blender'daki dinlenme pozuyla birebir aynı olsun.
+        // (Prefabtaki varsayılan duruş bir animasyon karesi olabilir.) İş bitince geri yüklenir.
+        var smr = inst.GetComponentInChildren<SkinnedMeshRenderer>(true);
+        var saved = new List<(Transform t, Vector3 p, Quaternion r)>();
+        if (smr != null && smr.sharedMesh != null && smr.bones != null && smr.sharedMesh.bindposes.Length == smr.bones.Length)
+        {
+            var order = new List<int>();
+            for (int b = 0; b < smr.bones.Length; b++) if (smr.bones[b] != null) order.Add(b);
+            int Depth(Transform t) { int d = 0; while (t != null) { d++; t = t.parent; } return d; }
+            order.Sort((x, y) => Depth(smr.bones[x]).CompareTo(Depth(smr.bones[y])));
+            foreach (int b in order) saved.Add((smr.bones[b], smr.bones[b].localPosition, smr.bones[b].localRotation));
+            foreach (int b in order)
+            {
+                Matrix4x4 m = smr.transform.localToWorldMatrix * smr.sharedMesh.bindposes[b].inverse;
+                smr.bones[b].SetPositionAndRotation(m.GetColumn(3), m.rotation);
+            }
+        }
+
+        var J = ReadGearBones(System.IO.Path.Combine(Application.dataPath, $"BRAKEMAN/Art/Characters/Gear/Gear_{charName}.json"));
+        Transform hips = FindBone(inst, "Hips"), head = FindBone(inst, "Head"), fl = FindBone(inst, "Fist.L"), fr = FindBone(inst, "Fist.R");
+        if (hips == null || head == null || fl == null || fr == null || !J.ContainsKey("Hips") || !J.ContainsKey("Head")
+            || !J.ContainsKey("Fist.L") || !J.ContainsKey("Fist.R"))
+        {
+            Debug.LogWarning($"BRAKEMAN: {charName} kemikleri bulunamadı.");
+            foreach (var sv in saved) { sv.t.localPosition = sv.p; sv.t.localRotation = sv.r; }
+            return;
+        }
+
+        // Blender (json) uzayından karakterin dünyasına: ölçek + dönüş + öteleme
+        Vector3 hj = J["Hips"], tj = J["Head"];
+        float sc = (head.position - hips.position).magnitude / Mathf.Max(1e-5f, (tj - hj).magnitude);
+        Quaternion Frame(Vector3 h, Vector3 t, Vector3 l, Vector3 r)
+        {
+            Vector3 up = (t - h).normalized;
+            Vector3 lat = Vector3.ProjectOnPlane(r - l, up).normalized;
+            return Quaternion.LookRotation(Vector3.Cross(lat, up), up);
+        }
+        Quaternion R = Frame(hips.position, head.position, fl.position, fr.position)
+                       * Quaternion.Inverse(Frame(hj, tj, J["Fist.L"], J["Fist.R"])); // bind pozda (T) eller yanda
+
+        var gear = (GameObject)PrefabUtility.InstantiatePrefab(asset);
+        PrefabUtility.UnpackPrefabInstance(gear, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
+        gear.transform.SetParent(inst, false);
+        gear.transform.rotation = R;
+        gear.transform.localScale = Vector3.one * (sc / Mathf.Max(1e-5f, inst.lossyScale.x));
+        gear.transform.position = hips.position - R * (hj * sc);
+        foreach (var c in gear.GetComponentsInChildren<Collider>(true)) Object.DestroyImmediate(c);
+
+        var parts = new List<Transform>();
+        foreach (Transform c in gear.transform) parts.Add(c);
+        foreach (var p in parts)
+        {
+            var seg = p.name.Split(new[] { "__" }, System.StringSplitOptions.None);
+            var bone = seg.Length >= 3 ? FindBone(inst, seg[1]) : null;
+            p.SetParent(bone != null ? bone : inst, true);
+            foreach (var r in p.GetComponentsInChildren<Renderer>(true)) r.shadowCastingMode = ShadowCastingMode.On;
+        }
+        Object.DestroyImmediate(gear);
+        // kemikleri eski duruşuna döndür (eşyalar kemiklerle birlikte gider)
+        foreach (var sv in saved) { sv.t.localPosition = sv.p; sv.t.localRotation = sv.r; }
     }
 
     // =====================================================================
@@ -3248,6 +3284,382 @@ public static class BrakemanSceneBuilder
                 if (pc.flareShellModel == null) pc.flareShellModel = Load(shellPath);
             }
             PrefabUtility.SaveAsPrefabAsset(root, PlayerPath);
+        }
+        finally { PrefabUtility.UnloadPrefabContents(root); }
+    }
+
+    // =====================================================================
+    // YEMEKLİ VAGON (Blender: kitchen.py): lokomotifle 1. vagon arasına eklenir. 1. vagonun kopyası
+    // (aynı gövde) alınır, içi boşaltılır, mutfak kurulur; lokomotif öne kaydırılır. Bir kere yapılır.
+    // =====================================================================
+    const string KitchenDir = RootDir + "/Art/Models/Kitchen";
+    static readonly (string name, Color c, float metal, float smooth)[] KitchenMatDefs =
+    {
+        ("KIron", new Color(0.24f, 0.23f, 0.22f), 0.35f, 0.35f), ("KSteel", new Color(0.58f, 0.58f, 0.6f), 0.5f, 0.5f),
+        ("KBrass", new Color(0.8f, 0.6f, 0.26f), 0.6f, 0.55f), ("KCopper", new Color(0.68f, 0.37f, 0.2f), 0.6f, 0.5f),
+        ("KWood", new Color(0.56f, 0.37f, 0.2f), 0f, 0.35f), ("KWoodLight", new Color(0.74f, 0.57f, 0.36f), 0f, 0.3f),
+        ("KWoodDark", new Color(0.4f, 0.25f, 0.13f), 0f, 0.35f), ("KTile", new Color(0.76f, 0.73f, 0.63f), 0f, 0.65f),
+        ("KPlate", new Color(0.9f, 0.88f, 0.83f), 0f, 0.7f), ("KGlass", new Color(0.62f, 0.76f, 0.74f), 0f, 0.92f),
+        ("KTea", new Color(0.55f, 0.12f, 0.03f), 0f, 0.85f), ("KBread", new Color(0.72f, 0.46f, 0.2f), 0f, 0.2f),
+        ("KCheese", new Color(0.93f, 0.9f, 0.78f), 0f, 0.4f), ("KEgg", new Color(0.95f, 0.75f, 0.15f), 0f, 0.5f),
+        ("KEggWhite", new Color(0.95f, 0.93f, 0.88f), 0f, 0.5f), ("KTomato", new Color(0.7f, 0.08f, 0.04f), 0f, 0.6f),
+        ("KPepper", new Color(0.15f, 0.45f, 0.08f), 0f, 0.55f), ("KMeat", new Color(0.35f, 0.14f, 0.07f), 0f, 0.3f),
+        ("KOnion", new Color(0.75f, 0.6f, 0.45f), 0f, 0.5f), ("KSack", new Color(0.55f, 0.45f, 0.3f), 0f, 0.05f),
+        ("KJar", new Color(0.55f, 0.6f, 0.5f), 0f, 0.85f), ("KRedPaint", new Color(0.55f, 0.07f, 0.05f), 0.2f, 0.45f),
+        ("KCanvas", new Color(0.82f, 0.76f, 0.6f), 0f, 0.1f), ("KCanvasRed", new Color(0.55f, 0.08f, 0.06f), 0f, 0.1f),
+        ("KCoal", new Color(0.07f, 0.07f, 0.07f), 0.1f, 0.2f), ("KFireGlow", new Color(1f, 0.45f, 0.12f), 0f, 0.5f),
+        ("KLampGlow", new Color(1f, 0.72f, 0.35f), 0f, 0.6f), ("KGold", new Color(0.92f, 0.7f, 0.25f), 0.65f, 0.6f),
+        ("KOlive", new Color(0.18f, 0.21f, 0.1f), 0f, 0.2f), ("KPanInside", new Color(0.13f, 0.12f, 0.12f), 0.3f, 0.45f),
+        ("KGrip", new Color(0.08f, 0.07f, 0.06f), 0f, 0.1f),
+    };
+
+    /// <summary>Model + sınırlarına oturan çarpışma kutusu (+ isteğe bağlı mutfak tezgahı).</summary>
+    static Transform AddKitchenProp(Transform parent, string file, string name, Vector3 pos, float yaw)
+    {
+        var asset = Load($"{KitchenDir}/{file}.fbx");
+        var go = new GameObject(name);
+        go.transform.SetParent(parent, false);
+        go.transform.localPosition = pos;
+        go.transform.localRotation = Quaternion.Euler(0f, yaw, 0f);
+        if (asset == null) return go.transform;
+        var m = AddModel(asset, go.transform, "Model", Vector3.zero, Quaternion.identity, Vector3.one);
+        var rs = m.GetComponentsInChildren<Renderer>(true);
+        if (rs.Length > 0)
+        {
+            var b = rs[0].bounds;
+            foreach (var r in rs) b.Encapsulate(r.bounds);
+            var bc = go.AddComponent<BoxCollider>();
+            Vector3 c = go.transform.InverseTransformPoint(b.center);
+            Vector3 e = go.transform.InverseTransformVector(b.size);
+            bc.center = c;
+            bc.size = new Vector3(Mathf.Abs(e.x), Mathf.Min(Mathf.Abs(e.y), 1.4f), Mathf.Abs(e.z));
+            if (Mathf.Abs(e.y) > 1.4f) bc.center = new Vector3(c.x, 0.7f, c.z);
+        }
+        return go.transform;
+    }
+
+    /// <summary>Mutfak eşyaları duvardan bu kadar içeride: arkaları duvara/süpürgeliğe gömülmesin,
+    /// pencere pervazı rafı (duvardan 9 cm içeri çıkar) dolabın/tezgahın içinden geçmesin.</summary>
+    const float KitchenInset = 0.12f;
+
+    /// <summary>
+    /// Eski kurulumda eşyalar duvara sıfır duruyordu: arkaları duvarın içine 1 cm giriyor, pervaz rafı erzak
+    /// dolabının ve servis tezgahının içinden geçiyordu; görünmez kalın gölge duvarına da yapışık olduklarından
+    /// üstlerinde kara gölge lekeleri çıkıyordu. Hâlâ eski (builder'ın koyduğu) yerdeyse içeri alınır —
+    /// elle oynattığın eşyaya dokunulmaz.
+    /// </summary>
+    static void UpgradeKitchenFit()
+    {
+        var root = PrefabUtility.LoadPrefabContents(TrainPath);
+        try
+        {
+            var dc = root.GetComponentInChildren<DiningCar>(true);
+            if (dc == null) return;
+            const float wallIn = 1.35f;
+            var fix = new (string name, float oldX, float newX)[]
+            {
+                ("Stove", -wallIn + 0.33f, -wallIn + 0.33f + KitchenInset),
+                ("Counter", -wallIn + 0.3f, -wallIn + 0.3f + KitchenInset),
+                ("Pantry", wallIn - 0.23f, wallIn - 0.23f - KitchenInset),
+                ("Samovar", wallIn - 0.25f, wallIn - 0.25f - KitchenInset),
+                ("ServingPass", wallIn - 0.3f, wallIn - 0.3f - KitchenInset),
+            };
+            int moved = 0;
+            foreach (var f in fix)
+            {
+                var t = dc.transform.Find(f.name);
+                if (t == null || Mathf.Abs(t.localPosition.x - f.oldX) > 0.005f) continue;
+                var p = t.localPosition; p.x = f.newX; t.localPosition = p;
+                moved++;
+            }
+            if (moved == 0) return;
+            PrefabUtility.SaveAsPrefabAsset(root, TrainPath);
+            Debug.Log($"BRAKEMAN: {moved} mutfak eşyası duvardan {KitchenInset * 100f:0} cm içeri alındı.");
+        }
+        finally { PrefabUtility.UnloadPrefabContents(root); }
+    }
+
+    static void UpgradeDiningCar()
+    {
+        if (Load($"{KitchenDir}/Kitchen_Stove.fbx") == null) { Debug.LogWarning("BRAKEMAN: mutfak modelleri yok (Blender'da kitchen.py çalıştır)."); return; }
+        foreach (var f in new[] { "Kitchen_Stove", "Kitchen_Counter", "Kitchen_Samovar", "Kitchen_Pantry", "Kitchen_Pass", "Dining_Table" })
+            SetupImportMats($"{KitchenDir}/{f}.fbx", KitchenMatDefs, "Kitchen");
+
+        var root = PrefabUtility.LoadPrefabContents(TrainPath);
+        try
+        {
+            if (root.GetComponentInChildren<DiningCar>(true) != null) return;   // zaten var: elle ayarların korunur
+            var tb = root.GetComponent<TrainBody>();
+            Wagon w0 = null;
+            foreach (var w in root.GetComponentsInChildren<Wagon>(true)) if (w.index == 0) w0 = w;
+            if (tb == null || w0 == null) { Debug.LogWarning("BRAKEMAN: yemekli vagon için 1. vagon bulunamadı."); return; }
+            float half = 6f;
+            var floor = w0.transform.Find("Floor");
+            if (floor != null) half = floor.localScale.z / 2f;
+            float wagonFront = w0.transform.localPosition.z + half;
+            const float gap = 1.5f;
+            float shift = half * 2f + gap;
+
+            // lokomotif + öndeki bağlantı öne kayar
+            foreach (Transform c in root.transform)
+                if (c.localPosition.z > wagonFront + 0.01f) c.localPosition += new Vector3(0f, 0f, shift);
+            tb.frontZ += shift;
+
+            // 1. vagonun kopyası → yemekli vagon
+            var car = Object.Instantiate(w0.gameObject, root.transform);
+            car.name = "DiningCar";
+            car.transform.localPosition = new Vector3(w0.transform.localPosition.x, w0.transform.localPosition.y, wagonFront + gap + half);
+            foreach (var g in car.GetComponentsInChildren<WagonGlass>(true)) Object.DestroyImmediate(g);
+            foreach (var g in car.GetComponentsInChildren<Wagon>(true)) Object.DestroyImmediate(g);
+            var kill = new List<GameObject>();
+            foreach (Transform c in car.transform)
+            {
+                string n = c.name;
+                if (n.StartsWith("Passenger") || n.StartsWith("Bench") || n.StartsWith("Model_Seat") || n.StartsWith("RepairPanel")
+                    || n.StartsWith("BotStand") || n == "MissionSpots" || n == "VipBuffet" || n == "MissionStash" || n.StartsWith("AmmoCrate")
+                    || n.StartsWith("Spawn"))
+                    kill.Add(c.gameObject);
+            }
+            foreach (var k in kill) Object.DestroyImmediate(k);
+            foreach (var c in car.GetComponentsInChildren<MonoBehaviour>(true))
+                if (c != null && c.gameObject != car) if (c is RepairPanel || c is MissionSpot || c is VipBuffet || c is MissionStash || c is AmmoCrate || c is PassengerIdle)
+                    Object.DestroyImmediate(c.gameObject);
+
+            // vagonla arasına yeni bağlantı
+            BuildCoupling(root.transform, wagonFront + gap, gap);
+
+            // mutfak (ön yarı) + masalar (arka yarı); sol duvar x<0, sağ duvar x>0, ön (lokomotif) +z
+            var dc = car.AddComponent<DiningCar>();
+            var t = car.transform;
+            const float wallIn = 1.35f;
+            dc.stove = AddKitchenProp(t, "Kitchen_Stove", "Stove", new Vector3(-wallIn + 0.33f + KitchenInset, FloorY, half - 1.4f), 0f);
+            dc.board = AddKitchenProp(t, "Kitchen_Counter", "Counter", new Vector3(-wallIn + 0.3f + KitchenInset, FloorY, half - 2.95f), 0f);
+            dc.pantry = AddKitchenProp(t, "Kitchen_Pantry", "Pantry", new Vector3(wallIn - 0.23f - KitchenInset, FloorY, half - 1.1f), 180f);
+            dc.samovar = AddKitchenProp(t, "Kitchen_Samovar", "Samovar", new Vector3(wallIn - 0.25f - KitchenInset, FloorY, half - 2.4f), 180f);
+            dc.pass = AddKitchenProp(t, "Kitchen_Pass", "ServingPass", new Vector3(wallIn - 0.3f - KitchenInset, FloorY, half - 4.0f), 180f);
+            AddKitchenProp(t, "Dining_Table", "Table_1", new Vector3(-0.95f, FloorY, -2.4f), 0f);
+            AddKitchenProp(t, "Dining_Table", "Table_2", new Vector3(0.95f, FloorY, -4.2f), 180f);
+            dc.stove.gameObject.AddComponent<KitchenStation>().type = KitchenStationType.Ocak;
+            dc.board.gameObject.AddComponent<KitchenStation>().type = KitchenStationType.Tahta;
+            dc.samovar.gameObject.AddComponent<KitchenStation>().type = KitchenStationType.Semaver;
+            dc.pantry.gameObject.AddComponent<KitchenStation>().type = KitchenStationType.Erzak;
+            dc.cookStand = Stand(t, "BotStand_Asci", new Vector3(-0.2f, FloorY + 0.02f, half - 1.4f), dc.stove.localPosition);
+            dc.passStand = Stand(t, "BotStand_Servis", new Vector3(0.3f, FloorY + 0.02f, half - 4.0f), dc.pass.localPosition);
+
+            // tabela lambası (sıcak ışık)
+            var lamp = new GameObject("KitchenLight");
+            lamp.transform.SetParent(t, false);
+            lamp.transform.localPosition = new Vector3(0f, FloorY + 2.2f, half - 2.5f);
+            var l = lamp.AddComponent<Light>();
+            l.type = LightType.Point;
+            l.color = new Color(1f, 0.7f, 0.4f);
+            l.range = 6f;
+            l.intensity = 1.2f;
+            l.shadows = LightShadows.None;
+
+            PrefabUtility.SaveAsPrefabAsset(root, TrainPath);
+            Debug.Log("BRAKEMAN: yemekli vagon eklendi (lokomotif " + shift + " m öne alındı).");
+        }
+        finally { PrefabUtility.UnloadPrefabContents(root); }
+    }
+
+    // Aşçı'nın tavası (FP + elinde), yangın baltası (FP + herkesin elinde, gizli)
+    static void UpgradeKitchenGear()
+    {
+        string panPath = $"{MeleeDir}/Melee_Pan.fbx", axePath = $"{MeleeDir}/Melee_Axe.fbx";
+        if (Load(panPath) == null) return;
+        SetupImportMats(panPath, KitchenMatDefs, "Kitchen");
+        SetupImportMats(axePath, KitchenMatDefs, "Kitchen");
+        var pan = Load(panPath);
+        var axe = Load(axePath);
+        foreach (var path in new[] { PlayerPath, BotPath })
+        {
+            var root = PrefabUtility.LoadPrefabContents(path);
+            try
+            {
+                var pc = root.GetComponent<PlayerController>();
+                if (pc != null) { pc.panModel = pan; pc.axeModel = axe; }
+                var ca = root.GetComponent<CharacterAnimator>();
+                if (ca != null && ca.roleModels != null)
+                    for (int i = 0; i < ca.roleModels.Length; i++)
+                    {
+                        var holder = ca.roleModels[i];
+                        var fist = holder != null ? FindBone(holder.transform, "Fist.R") : null;
+                        if (fist == null) continue;
+                        var end = FindBone(fist, "Fist.R_end");
+                        var lower = FindBone(holder.transform, "LowerArm.R");
+                        Vector3 dir = end != null ? end.position - fist.position : lower != null ? fist.position - lower.position : root.transform.forward;
+                        if (dir.sqrMagnitude < 1e-6f) dir = root.transform.forward;
+                        void Attach(GameObject asset, string nm, bool active)
+                        {
+                            if (asset == null || FindBone(fist, nm) != null) return;
+                            var inst = (GameObject)PrefabUtility.InstantiatePrefab(asset);
+                            inst.name = nm;
+                            inst.transform.SetParent(fist, false);
+                            inst.transform.position = fist.position;
+                            inst.transform.rotation = Quaternion.LookRotation(dir.normalized, Vector3.up);
+                            inst.transform.localScale = Vector3.one * (1f / Mathf.Max(0.0001f, fist.lossyScale.x));
+                            foreach (var c in inst.GetComponentsInChildren<Collider>(true)) Object.DestroyImmediate(c);
+                            inst.SetActive(active);
+                        }
+                        if (i == (int)PlayerRole.Asci) Attach(pan, "Melee_TP", true);
+                        Attach(axe, "Axe_TP", false);
+                    }
+                PrefabUtility.SaveAsPrefabAsset(root, path);
+            }
+            finally { PrefabUtility.UnloadPrefabContents(root); }
+        }
+    }
+
+    // İstasyonlarda tüccar tezgahı (peronda, trene dönük)
+    static void UpgradeShopStall()
+    {
+        string stall = $"{KitchenDir}/Shop_Stall.fbx";
+        if (Load(stall) == null) return;
+        SetupImportMats(stall, KitchenMatDefs, "Kitchen");
+        var root = PrefabUtility.LoadPrefabContents(StationPath);
+        try
+        {
+            if (root.GetComponentInChildren<ShopStall>(true) != null) return;
+            var go = new GameObject("ShopStall");
+            go.transform.SetParent(root.transform, false);
+            go.transform.localPosition = new Vector3(6.9f, 1.0f, 20f);
+            go.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
+            var m = AddModel(Load(stall), go.transform, "Model", Vector3.zero, Quaternion.identity, Vector3.one);
+            var bc = go.AddComponent<BoxCollider>();
+            bc.center = new Vector3(0f, 0.55f, 0f);
+            bc.size = new Vector3(1.15f, 1.1f, 2.45f);
+            go.AddComponent<ShopStall>();
+            var lamp = new GameObject("StallLight");
+            lamp.transform.SetParent(go.transform, false);
+            lamp.transform.localPosition = new Vector3(0.75f, 1.9f, -1.15f);
+            var l = lamp.AddComponent<Light>();
+            l.type = LightType.Point;
+            l.color = new Color(1f, 0.72f, 0.4f);
+            l.range = 6f;
+            l.intensity = 1.6f;
+            l.shadows = LightShadows.None;
+            PrefabUtility.SaveAsPrefabAsset(root, StationPath);
+        }
+        finally { PrefabUtility.UnloadPrefabContents(root); }
+    }
+
+    // =====================================================================
+    // ÇATI TARETLERİ (Blender: turret.py) + SİLAHÇI NPC'si ve tezgahı
+    // =====================================================================
+    const string TurretDir = RootDir + "/Art/Models/Turret";
+    static readonly (string name, Color c, float metal, float smooth)[] TurretMatDefs =
+    {
+        ("TGunmetal", new Color(0.14f, 0.15f, 0.16f), 0.85f, 0.6f), ("TDark", new Color(0.05f, 0.05f, 0.055f), 0.7f, 0.5f),
+        ("TOlive", new Color(0.22f, 0.25f, 0.13f), 0.3f, 0.4f), ("TRust", new Color(0.36f, 0.15f, 0.07f), 0.4f, 0.2f),
+        ("TBrass", new Color(0.75f, 0.55f, 0.22f), 0.95f, 0.7f), ("TSandbag", new Color(0.45f, 0.38f, 0.25f), 0f, 0.05f),
+        ("TStripe", new Color(0.82f, 0.62f, 0.14f), 0.2f, 0.5f), ("TWood", new Color(0.32f, 0.18f, 0.09f), 0f, 0.4f),
+        ("TWoodLight", new Color(0.5f, 0.34f, 0.18f), 0f, 0.35f), ("TCanvas", new Color(0.3f, 0.28f, 0.18f), 0f, 0.1f),
+        ("TLensGlow", new Color(1f, 0.92f, 0.7f), 0f, 0.8f), ("TRedPaint", new Color(0.55f, 0.07f, 0.05f), 0.2f, 0.45f),
+    };
+
+    static void UpgradeTurrets()
+    {
+        string[] files = { "Turret_Base", "Turret_Head_L1", "Turret_Head_L2", "Turret_Head_L3", "Turret_Spin_L3", "Turret_Kit", "Arms_Stall" };
+        bool have = Load($"{TurretDir}/Turret_Base.fbx") != null;
+        if (!have) Debug.LogWarning("BRAKEMAN: taret modelleri yok (Blender'da turret.py çalıştır) — yedek kutular kullanılacak.");
+        else foreach (var f in files) if (Load($"{TurretDir}/{f}.fbx") != null) SetupImportMats($"{TurretDir}/{f}.fbx", TurretMatDefs, "Turret");
+
+        var net = PrefabUtility.LoadPrefabContents(TrainNetPath);
+        try
+        {
+            var ts = Ensure<TurretSystem>(net);
+            if (have)
+            {
+                if (ts.baseModel == null) ts.baseModel = Load($"{TurretDir}/Turret_Base.fbx");
+                if (ts.headL1 == null) ts.headL1 = Load($"{TurretDir}/Turret_Head_L1.fbx");
+                if (ts.headL2 == null) ts.headL2 = Load($"{TurretDir}/Turret_Head_L2.fbx");
+                if (ts.headL3 == null) ts.headL3 = Load($"{TurretDir}/Turret_Head_L3.fbx");
+                if (ts.spinL3 == null) ts.spinL3 = Load($"{TurretDir}/Turret_Spin_L3.fbx");
+            }
+            PrefabUtility.SaveAsPrefabAsset(net, TrainNetPath);
+        }
+        finally { PrefabUtility.UnloadPrefabContents(net); }
+
+        // her vagonun çatısında bir taret yeri (sol önde; mermi sandığı sağ arkada, Nişancı'nın yeri ortada)
+        var root = PrefabUtility.LoadPrefabContents(TrainPath);
+        try
+        {
+            const float roof = FloorY + WallH + T;
+            foreach (var w in root.GetComponentsInChildren<Wagon>(true))
+            {
+                if (w.GetComponentInChildren<TurretMount>(true) != null) continue;
+                var go = new GameObject("TurretMount");
+                go.transform.SetParent(w.transform, false);
+                go.transform.localPosition = new Vector3(-0.6f, roof, 0.4f);
+                var b = go.AddComponent<BoxCollider>();
+                b.isTrigger = true;
+                b.size = new Vector3(1.0f, 0.9f, 1.0f);
+                b.center = new Vector3(0f, 0.45f, 0f);
+                var tm = go.AddComponent<TurretMount>();
+                tm.wagonIndex = w.index;
+                tm.botStand = Stand(w.transform, "BotStand_Taret", new Vector3(0.35f, roof + 0.02f, 0.4f), go.transform.localPosition);
+            }
+            PrefabUtility.SaveAsPrefabAsset(root, TrainPath);
+        }
+        finally { PrefabUtility.UnloadPrefabContents(root); }
+    }
+
+    static void UpgradeArmsDealer()
+    {
+        string stall = $"{TurretDir}/Arms_Stall.fbx";
+        if (Load(stall) == null) return;
+        var root = PrefabUtility.LoadPrefabContents(StationPath);
+        try
+        {
+            foreach (var s in root.GetComponentsInChildren<ShopStall>(true)) if (s.arms) return;   // zaten var
+            var go = new GameObject("ArmsStall");
+            go.transform.SetParent(root.transform, false);
+            go.transform.localPosition = new Vector3(6.9f, 1.0f, -20f);
+            go.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
+            AddModel(Load(stall), go.transform, "Model", Vector3.zero, Quaternion.identity, Vector3.one);
+            var kit = Load($"{TurretDir}/Turret_Kit.fbx");
+            if (kit != null) AddModel(kit, go.transform, "Kit", new Vector3(0.2f, 0f, 1.8f), Quaternion.Euler(0f, 20f, 0f), Vector3.one);
+            var bc = go.AddComponent<BoxCollider>();
+            bc.center = new Vector3(0f, 0.55f, 0f);
+            bc.size = new Vector3(1.1f, 1.1f, 2.65f);
+            go.AddComponent<ShopStall>().arms = true;
+            var lamp = new GameObject("StallLight");
+            lamp.transform.SetParent(go.transform, false);
+            lamp.transform.localPosition = new Vector3(0.3f, 2.3f, 0f);
+            var l = lamp.AddComponent<Light>();
+            l.type = LightType.Point;
+            l.color = new Color(1f, 0.75f, 0.45f);
+            l.range = 6f;
+            l.intensity = 1.6f;
+            l.shadows = LightShadows.None;
+
+            // silahçı: tezgahın arkasında, trene bakar (Quaternius karakteri + gear.py "Silahci" eşyaları)
+            string npcChar = "OldClassy_Male";
+            var ctrl = BuildUacpController();
+            var holder = PlaceCharacter($"{UacpDir}/{npcChar}.fbx", root.transform, 1.8f, true, false, 0.04f, null, ctrl, 0f, "ArmsDealer");
+            if (holder != null)
+            {
+                holder.transform.localPosition = new Vector3(7.95f, 1.0f, -20f);
+                holder.transform.localRotation = Quaternion.Euler(0f, -90f, 0f);
+                var inst = holder.transform.GetChild(0);
+                ApplyUacpColors(inst.gameObject, npcChar);
+                string gearPath = $"{GearDir}/Gear_{npcChar}.fbx";
+                if (Load(gearPath) != null)
+                {
+                    SetupImportMats(gearPath, new (string name, Color c, float metal, float smooth)[]
+                    {
+                        ("GearLeather", new Color(0.24f, 0.14f, 0.08f), 0f, 0.35f), ("GearLeatherDark", new Color(0.13f, 0.08f, 0.05f), 0f, 0.3f),
+                        ("GearCloth", new Color(0.13f, 0.13f, 0.15f), 0f, 0.1f), ("GearRed", new Color(0.5f, 0.09f, 0.07f), 0f, 0.2f),
+                        ("GearBrass", new Color(0.72f, 0.55f, 0.25f), 0.9f, 0.6f), ("GearMetal", new Color(0.3f, 0.3f, 0.32f), 0.85f, 0.5f),
+                        ("GearLens", new Color(0.09f, 0.2f, 0.18f), 0.3f, 0.95f), ("GearSoot", new Color(0.05f, 0.05f, 0.05f), 0f, 0.05f),
+                        ("GearCanvas", new Color(0.3f, 0.27f, 0.18f), 0f, 0.1f), ("GearLamp", new Color(1f, 0.78f, 0.42f), 0f, 0.7f),
+                        ("GearWhite", new Color(0.88f, 0.86f, 0.8f), 0f, 0.2f),
+                    }, "Gear");
+                    AttachGear(inst, npcChar, Load(gearPath));
+                }
+            }
+            PrefabUtility.SaveAsPrefabAsset(root, StationPath);
         }
         finally { PrefabUtility.UnloadPrefabContents(root); }
     }
@@ -4291,6 +4703,54 @@ public static class BrakemanSceneBuilder
 
     const string UacpDir = CharDir + "/UACP";
     const string UacpAnimSource = UacpDir + "/Worker_Male.fbx";
+    /// <summary>Blender'da yapılan eğilme klipleri (Tools/Blender/crouch.py): Crouch_Idle, Crouch_Walk.</summary>
+    const string CrouchFbx = CharDir + "/Anims/Crouch.fbx";
+    static readonly string[] CrouchLoops = { "Crouch_Idle", "Crouch_Walk" };
+
+    /// <summary>Kontrolcüye "Crouch" parametresi + eğilme blend tree'si ekler (varsa dokunmaz).</summary>
+    static void AddCrouchStates(UnityEditor.Animations.AnimatorController ac)
+    {
+        if (ac == null) return;
+        foreach (var prm in ac.parameters) if (prm.name == "Crouch") return;
+        if (AssetDatabase.LoadAssetAtPath<GameObject>(CrouchFbx) == null) return;
+        SetupCharacterImport(CrouchFbx, CrouchLoops);
+        var cIdle = FindClip(CrouchFbx, "Crouch_Idle");
+        var cWalk = FindClip(CrouchFbx, "Crouch_Walk");
+        if (cIdle == null || cWalk == null) { Debug.LogWarning("BRAKEMAN: eğilme klipleri bulunamadı (Crouch.fbx)."); return; }
+
+        var sm = ac.layers[0].stateMachine;
+        UnityEditor.Animations.AnimatorState loco = null;
+        foreach (var cs in sm.states) if (cs.state.name == "Locomotion") loco = cs.state;
+        if (loco == null) return;
+
+        ac.AddParameter("Crouch", AnimatorControllerParameterType.Bool);
+        var crouch = ac.CreateBlendTreeInController("Crouch", out var tree);
+        tree.blendParameter = "Speed";
+        tree.useAutomaticThresholds = false;
+        tree.AddChild(cIdle, 0f);
+        tree.AddChild(cWalk, 2.1f);   // eğilerek yürüme (oyuncu 2.1 m/sn)
+        tree.AddChild(cWalk, 4.5f);
+        var ch = tree.children; ch[2].timeScale = 1.7f; tree.children = ch;
+        crouch.speedParameter = "MoveMul";
+        crouch.speedParameterActive = true;
+
+        var t1 = loco.AddTransition(crouch);
+        t1.hasExitTime = false; t1.duration = 0.18f;
+        t1.AddCondition(UnityEditor.Animations.AnimatorConditionMode.If, 0, "Crouch");
+        var t2 = crouch.AddTransition(loco);
+        t2.hasExitTime = false; t2.duration = 0.2f;
+        t2.AddCondition(UnityEditor.Animations.AnimatorConditionMode.IfNot, 0, "Crouch");
+        foreach (var cs in sm.states)
+        {   // taşırken / çalışırken eğilirse de geçsin
+            if (cs.state.name != "Carry" && cs.state.name != "Working") continue;
+            var t = cs.state.AddTransition(crouch);
+            t.hasExitTime = false; t.duration = 0.2f;
+            t.AddCondition(UnityEditor.Animations.AnimatorConditionMode.If, 0, "Crouch");
+        }
+        EditorUtility.SetDirty(ac);
+        AssetDatabase.SaveAssets();
+        Debug.Log("BRAKEMAN: eğilme animasyonları kontrolcüye eklendi.");
+    }
     static readonly string[] UacpLoops = { "Idle", "Walk", "Run", "Walk_Carry", "Run_Carry", "PickUp" };
 
     static AnimationClip FirstClip(string fbx, params string[] names)
@@ -4308,7 +4768,7 @@ public static class BrakemanSceneBuilder
         {
             bool upToDate = false;
             foreach (var prm in existing.parameters) if (prm.name == "MoveMul") upToDate = true;
-            if (upToDate) return existing;
+            if (upToDate) { AddCrouchStates(existing); return existing; }
             AssetDatabase.DeleteAsset(path); // eski sürüm: yeniden kur
         }
         if (AssetDatabase.LoadAssetAtPath<GameObject>(UacpAnimSource) == null) return null;
@@ -4410,6 +4870,7 @@ public static class BrakemanSceneBuilder
             back.hasExitTime = false; back.duration = 0.2f;
             back.AddCondition(UnityEditor.Animations.AnimatorConditionMode.IfNot, 0, "Dead");
         }
+        AddCrouchStates(ac);
         AssetDatabase.SaveAssets();
         return ac;
     }
@@ -4519,7 +4980,7 @@ public static class BrakemanSceneBuilder
 
         // Her rolün kendi karakteri (Quaternius Ultimate Animated Character Pack)
         var uacpCtrl = BuildUacpController();
-        string[] roleChars = { "Casual_Male", "Worker_Male", "Casual_Bald", "Worker_Female", "Soldier_Male" };
+        string[] roleChars = { "Casual_Male", "Worker_Male", "Casual_Bald", "Worker_Female", "Soldier_Male", "Casual2_Male" };
         bool uacpOk = uacpCtrl != null;
         if (uacpOk)
             foreach (var n in roleChars)
@@ -4557,6 +5018,24 @@ public static class BrakemanSceneBuilder
                     if (pc != null) pc.bodyRenderers = System.Array.ConvertAll(rends, r => (Renderer)r);
                     var coal = root.transform.Find("CoalLoad");
                     if (coal != null) coal.localPosition = new Vector3(0f, 1.0f, 0.42f);
+                }
+                else if (uacpOk && ca.roleModels != null && ca.roleModels.Length < roleChars.Length)
+                {
+                    // yeni rol(ler) eklendi (Aşçı): eksik karakter modellerini ekle, eskilere dokunma
+                    var holder = root.transform.Find("Models");
+                    var arr = new GameObject[roleChars.Length];
+                    for (int i = 0; i < ca.roleModels.Length; i++) arr[i] = ca.roleModels[i];
+                    for (int i = ca.roleModels.Length; i < roleChars.Length; i++)
+                    {
+                        var m = PlaceCharacter($"{UacpDir}/{roleChars[i]}.fbx", holder, 1.8f, true, false, 0.04f, null, uacpCtrl, 0f,
+                            "Model_" + ((PlayerRole)i).ToString());
+                        if (m != null) m.SetActive(false);
+                        arr[i] = m;
+                    }
+                    ca.roleModels = arr;
+                    var rends = holder.GetComponentsInChildren<SkinnedMeshRenderer>(true);
+                    var pc = root.GetComponent<PlayerController>();
+                    if (pc != null) pc.bodyRenderers = System.Array.ConvertAll(rends, r => (Renderer)r);
                 }
                 if (ca.roleModels != null)
                     foreach (var rm in ca.roleModels)

@@ -4,7 +4,8 @@ public enum PlayerRole : byte
     Makinist,
     Atesci,
     Makasci,
-    Nisanci
+    Nisanci,
+    Asci
 }
 
 public enum GamePhase : byte
@@ -19,7 +20,7 @@ public static class RoleInfo
 {
     public static readonly PlayerRole[] All =
     {
-        PlayerRole.Makinist, PlayerRole.Atesci, PlayerRole.Makasci, PlayerRole.Nisanci
+        PlayerRole.Makinist, PlayerRole.Atesci, PlayerRole.Makasci, PlayerRole.Nisanci, PlayerRole.Asci
     };
 
     public static bool Implemented(PlayerRole r) => r != PlayerRole.None;
@@ -32,6 +33,7 @@ public static class RoleInfo
             case PlayerRole.Atesci: return "Ateşçi";
             case PlayerRole.Makasci: return "Makasçı";
             case PlayerRole.Nisanci: return "Nişancı";
+            case PlayerRole.Asci: return "Aşçı";
             default: return "Rolsüz";
         }
     }
@@ -48,6 +50,8 @@ public static class RoleInfo
                 return "Haritayı tek sen görürsün: hangi hat kırık bilirsin. Makas kolunu çevirir, hurda ile vagon tamir edersin.";
             case PlayerRole.Nisanci:
                 return "Trene tırmanan yaratıkları vurursun, sisin içine fişek atarsın.";
+            case PlayerRole.Asci:
+                return "Yemekli vagonun ustası: yolcuların siparişini pişirirsin, takım servis eder, para kazanırsınız. Erzakı istasyondan al.";
             default:
                 return "";
         }
@@ -65,6 +69,8 @@ public static class RoleInfo
                 return "Harita sağ altta. Makas kolu: lokomotif ile 1. vagon arası [E]. Tamir paneli: vagon içinde, [E] basılı tut.";
             case PlayerRole.Nisanci:
                 return "Sol tık ateş, R doldur, G fişek (sadece açıkta). Çatıya merdivenle çık. Mermi sandığı 4. vagonun çatısında.";
+            case PlayerRole.Asci:
+                return "Yemekli vagon: semaver (çay), tahta (sandviç), ocak (E menemen / Q köfte). Hazır tabağı tezgahtan al, yolcuya götür.";
             default:
                 return "";
         }

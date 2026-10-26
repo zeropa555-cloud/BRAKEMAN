@@ -61,7 +61,7 @@ public class CreatureAnimator : MonoBehaviour
 
         bool spawned = creature != null && creature.IsSpawned;
         bool attached = spawned && creature.IsAttached.Value;
-        bool inside = spawned && creature.IsInside.Value;
+        bool inside = spawned && (creature.IsInside.Value || creature.Striking.Value);   // pusudaki zombi oyuncuyu ısırırken de vurur
         bool dead = spawned && !creature.IsAlive;
 
         if (animator == null || animator.runtimeAnimatorController == null) return;

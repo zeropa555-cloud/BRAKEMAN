@@ -182,6 +182,16 @@ public class SwitchSystem : NetworkBehaviour
 
     // ---------------- Sunucu işlemleri ----------------
 
+    /// <summary>Sunum modu: tren bu mesafeye ışınlandı — geride kalan makaslar geçilmiş sayılır.</summary>
+    public void DevSkipTo(float d, int lootStation)
+    {
+        if (!IsServer) return;
+        int i = 0;
+        while (i < Distances.Count && Distances[i] <= d) i++;
+        NextIndex.Value = i;
+        if (lootStation >= 0 && lootStation < 31) LootMask.Value |= 1 << lootStation;
+    }
+
     public void SetBranch(Branch b)
     {
         if (IsServer && Setting.Value != b) Setting.Value = b;

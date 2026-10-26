@@ -135,6 +135,107 @@ public class TrainFx : MonoBehaviour
 
     public Material Spark => SparkMat;
 
+    static Texture2D softTex;
+    /// <summary>Yumuşak yuvarlak leke (parçacıklar kare görünmesin).</summary>
+    static Texture2D SoftTex
+    {
+        get
+        {
+            if (softTex != null) return softTex;
+            const int N = 64;
+            softTex = new Texture2D(N, N, TextureFormat.RGBA32, false);
+            softTex.wrapMode = TextureWrapMode.Clamp;
+            var px = new Color32[N * N];
+            for (int y = 0; y < N; y++)
+                for (int x = 0; x < N; x++)
+                {
+                    float dx = (x + 0.5f) / N * 2f - 1f, dy = (y + 0.5f) / N * 2f - 1f;
+                    float a = Mathf.Clamp01(1f - Mathf.Sqrt(dx * dx + dy * dy));
+                    a = a * a * (3f - 2f * a);
+                    px[y * N + x] = new Color32(255, 255, 255, (byte)(a * 255f));
+                }
+            softTex.SetPixels32(px);
+            softTex.Apply();
+            return softTex;
+        }
+    }
+
+    Material softMat, glowMat;
+    /// <summary>Yumuşak yarı saydam parçacık (duman, buhar, yağmur).</summary>
+    public Material SoftMat
+    {
+        get
+        {
+            if (softMat == null)
+            {
+                softMat = new Material(SmokeMat);
+                softMat.SetTexture("_BaseMap", SoftTex);
+            }
+            return softMat;
+        }
+    }
+
+    /// <summary>Yumuşak, ışık gibi parlayan (toplamalı) parçacık — alev.</summary>
+    public Material GlowMat
+    {
+        get
+        {
+            if (glowMat == null)
+            {
+                glowMat = new Material(SmokeMat);
+                glowMat.SetTexture("_BaseMap", SoftTex);
+                glowMat.SetFloat("_Blend", 2f);
+                glowMat.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
+                glowMat.SetFloat("_DstBlend", (float)BlendMode.One);
+                glowMat.SetColor("_BaseColor", new Color(2f, 2f, 2f, 1f));
+            }
+            return glowMat;
+        }
+    }
+
+    /// <summary>Sürekli yayan yumuşak parçacık sistemi (alev, duman, buhar).</summary>
+    public ParticleSystem Emitter(string name, Transform parent, Vector3 localPos, Material mat, float rate,
+                                  Vector2 life, Vector2 speed, Vector2 size, Color c0, Color c1, float gravity, float spread)
+    {
+        var go = new GameObject(name);
+        go.transform.SetParent(parent, false);
+        go.transform.localPosition = localPos;
+        var ps = go.AddComponent<ParticleSystem>();
+        ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+        var main = ps.main;
+        main.loop = true;
+        main.playOnAwake = false;
+        main.startLifetime = new ParticleSystem.MinMaxCurve(life.x, life.y);
+        main.startSpeed = new ParticleSystem.MinMaxCurve(speed.x, speed.y);
+        main.startSize = new ParticleSystem.MinMaxCurve(size.x, size.y);
+        main.startColor = new ParticleSystem.MinMaxGradient(c0, c1);
+        main.gravityModifier = gravity;
+        main.simulationSpace = ParticleSystemSimulationSpace.World;
+        main.maxParticles = 600;
+        main.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
+        var em = ps.emission;
+        em.rateOverTime = rate;
+        var sh = ps.shape;
+        sh.shapeType = ParticleSystemShapeType.Cone;
+        sh.angle = spread;
+        sh.radius = 0.15f;
+        var col = ps.colorOverLifetime;
+        col.enabled = true;
+        var g = new Gradient();
+        g.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+                  new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(1f, 0.15f), new GradientAlphaKey(0.6f, 0.6f), new GradientAlphaKey(0f, 1f) });
+        col.color = g;
+        var sz = ps.sizeOverLifetime;
+        sz.enabled = true;
+        sz.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(new Keyframe(0f, 0.5f), new Keyframe(1f, 1.6f)));
+        var r = go.GetComponent<ParticleSystemRenderer>();
+        r.sharedMaterial = mat;
+        r.shadowCastingMode = ShadowCastingMode.Off;
+        r.receiveShadows = false;
+        ps.Play();
+        return ps;
+    }
+
     ParticleSystem MakeSparks(string name, Vector3 pos, Transform parent, bool loop)
     {
         var go = new GameObject(name);

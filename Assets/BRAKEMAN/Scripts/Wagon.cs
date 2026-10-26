@@ -63,6 +63,7 @@ public class Wagon : MonoBehaviour
 
     void Start()
     {
+        DiningCar.NoPropShadows(transform, "Model_Seat");   // koltuklar: yemekli vagondaki eşyalarla aynı gölge sorunu
         basePos = transform.localPosition;
         baseRot = transform.localRotation;
         var floor = transform.Find("Floor");

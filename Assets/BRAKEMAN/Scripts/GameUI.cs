@@ -30,6 +30,14 @@ public partial class GameUI : MonoBehaviour
     string lastStatus;
     float statusSince;
 
+    GameObject canvasRoot;
+
+    /// <summary>Intro oynarken bütün arayüz gizlenir.</summary>
+    public static void SetHidden(bool hidden)
+    {
+        if (instance != null && instance.canvasRoot != null) instance.canvasRoot.SetActive(!hidden);
+    }
+
     void Awake()
     {
         instance = this;
@@ -49,6 +57,7 @@ public partial class GameUI : MonoBehaviour
 
     void Update()
     {
+        if (IntroDirector.Playing) return;   // açılış sahnesi sürerken menü tuşları çalışmasın
         var nm = NetworkManager.Singleton;
         var net = BrakemanNetwork.Instance;
         var rm = RoleManager.Instance;
@@ -61,15 +70,20 @@ public partial class GameUI : MonoBehaviour
         bool esc = kb != null && kb.escapeKey.wasPressedThisFrame;
 
         var tcNow = TrainController.Instance;
-        if (!playing || tcNow == null || !tcNow.IsAtStation(out _)) upgradesOpen = false;
+        if (!playing || tcNow == null || !tcNow.IsAtStation(out _)) { upgradesOpen = false; shopOpen = false; }
+        if (!playing && cookDish != Dish.Yok) CancelCook();
 
         if (esc && settingsOpen) { settingsOpen = false; esc = false; }
-        HandleMapInput(playing, kb != null && kb.mKey.wasPressedThisFrame);
+        HandleMapInput(playing, kb != null && kb.mKey.wasPressedThisFrame && !devOpen);
+        HandleDevInput(playing, kb);
         if (!playing) paused = false;
         else if (esc)
         {
-            if (mapOpen) mapOpen = false;
+            if (cookDish != Dish.Yok) { CancelCook(); PlayerController.Local?.ShowNotice("Pişirme bırakıldı", 1.5f); }
+            else if (devOpen) devOpen = false;
+            else if (mapOpen) mapOpen = false;
             else if (upgradesOpen) upgradesOpen = false;
+            else if (shopOpen) shopOpen = false;
             else paused = !paused;
             esc = false;
         }
@@ -80,15 +94,19 @@ public partial class GameUI : MonoBehaviour
         if (!playing) hudSince = -1f;
         pausePanel.SetActive(playing && paused && !settingsOpen);
         endPanel.SetActive(ended);
-        upgradePanel.SetActive(playing && upgradesOpen && !paused);
-        mapPanel.SetActive(playing && mapOpen && !paused && !upgradesOpen);
+        upgradePanel.SetActive(playing && upgradesOpen && !paused && !devOpen);
+        shopPanel.SetActive(playing && shopOpen && !paused && !upgradesOpen && !devOpen);
+        mapPanel.SetActive(playing && mapOpen && !paused && !upgradesOpen && !devOpen);
+        devPanel.SetActive(playing && devOpen && !paused);
         settingsPanel.SetActive(settingsOpen && (!inGame || (playing && paused)));
         if (!settingsPanel.activeSelf) settingsOpen = false;
-        dimmer.SetActive(inLobby || ended || (playing && (paused || upgradesOpen || mapOpen)) || settingsOpen);
+        dimmer.SetActive(inLobby || ended || (playing && (paused || upgradesOpen || shopOpen || mapOpen || devOpen)) || settingsOpen);
 
-        InputBlocked = !playing || paused || upgradesOpen || settingsOpen || mapPanel.activeSelf;
-        Cursor.lockState = InputBlocked ? CursorLockMode.None : CursorLockMode.Locked;
-        Cursor.visible = InputBlocked;
+        bool cooking = cookDish != Dish.Yok;
+        InputBlocked = !playing || paused || upgradesOpen || shopOpen || settingsOpen || mapPanel.activeSelf || devPanel.activeSelf || cooking;
+        bool cursorFree = InputBlocked && !(cooking && !paused && !upgradesOpen && !shopOpen && !settingsOpen && !mapPanel.activeSelf && !devPanel.activeSelf && playing);
+        Cursor.lockState = cursorFree ? CursorLockMode.None : CursorLockMode.Locked;
+        Cursor.visible = cursorFree;
 
         GameSettings.ApplyToPlayer();
 
@@ -107,7 +125,10 @@ public partial class GameUI : MonoBehaviour
         {
             UpdateHud(net);
             if (upgradesOpen) UpdateUpgrades();
+            if (shopOpen) UpdateShop();
+            if (!paused) UpdateCook(false);
             if (mapPanel.activeSelf) UpdateBigMap();
+            if (devPanel.activeSelf) UpdateDev();
             pauseInfo.text = net != null ? net.JoinInfo : "";
         }
         if (settingsOpen) UpdateSettings();
@@ -249,6 +270,7 @@ public partial class GameUI : MonoBehaviour
     void UpdateSettings()
     {
         volValue.text = $"%{GameSettings.Volume * 100f:0}";
+        if (musValue != null) musValue.text = $"%{GameAudio.MusicVolume * 100f:0}";
         sensValue.text = $"{GameSettings.Sensitivity * 10f:0.0}";
         fovValue.text = $"{GameSettings.Fov:0}°";
         int q = QualitySettings.GetQualityLevel();
@@ -267,7 +289,7 @@ public partial class GameUI : MonoBehaviour
     /// <summary>Alt ortadaki kısa tuş ipucu: herkes için ortak + rolüne özel satır.</summary>
     static string HelpLine(PlayerRole role)
     {
-        string common = "WASD yürü  ·  Shift koş  ·  Space zıpla  ·  E / Q etkileşim  ·  F fener  ·  M harita  ·  Esc menü";
+        string common = "WASD yürü  ·  Shift koş  ·  C / Ctrl eğil  ·  Space zıpla  ·  E / Q etkileşim  ·  F fener  ·  M harita  ·  Esc menü";
         string mine;
         switch (role)
         {
@@ -275,6 +297,7 @@ public partial class GameUI : MonoBehaviour
             case PlayerRole.Atesci: mine = "Sol tık kürekle vur  ·  X kılıfa koy (yumruk)  ·  kömürü kutudan al, ocağa at"; break;
             case PlayerRole.Makinist: mine = "Sol tık anahtarla vur  ·  X kılıfa koy (yumruk)  ·  gaz kolu, fren, korna"; break;
             case PlayerRole.Makasci: mine = "Sol tık levyeyle vur  ·  X kılıfa koy (yumruk)  ·  makas kolu, tamir paneli"; break;
+            case PlayerRole.Asci: mine = "Semaver / tahta / ocak: E (ocakta Q köfte)  ·  mini oyun: SPACE / E  ·  tabağı tezgahtan al, yolcuya E  ·  sol tık tavayla vur"; break;
             default: mine = "Sol tık vur"; break;
         }
         return mine + "\n" + common;
@@ -507,6 +530,10 @@ public partial class GameUI : MonoBehaviour
                 break;
             }
 
+        // --- Rastgele olaylar ---
+        string evw = RandomEvents.WarnText(out bool evRed);
+        if (evw != "") { warnRed = evRed || (warn != "" && warnRed); warn = evw + (warn != "" ? "  ·  " + warn : ""); }
+
         bool hasWarn = warn != "";
         warnRoot.SetActive(hasWarn);
         if (hasWarn)
@@ -523,6 +550,9 @@ public partial class GameUI : MonoBehaviour
         // --- Sis kenar efekti ---
         float close = fog != null ? 1f - Mathf.Clamp01(fog.Gap / 160f) : 0f;
         fogEdge.color = new Color(0.62f, 0.65f, 0.66f, 0.55f * close * close);
+
+        // --- Yemekli vagon: para + siparişler ---
+        UpdateKitchenHud(role);
 
         // --- Gizli görev ---
         bool hasMission = SecretMission.LocalCard(out var mTitle, out var mBody, out var mStatus, out var mTint) && !dead;
@@ -541,6 +571,12 @@ public partial class GameUI : MonoBehaviour
         float inf = SecretMission.LocalKind == MissionKind.Isirilmis && SecretMission.Instance != null ? SecretMission.Instance.Infection.Value : 0f;
         float beat = 0.7f + 0.3f * Mathf.Pow(Mathf.Abs(Mathf.Sin(Time.time * (1.6f + inf * 1.6f))), 6f);
         infectEdge.color = new Color(0.22f, 0.42f, 0.1f, Mathf.Clamp01(inf * 0.75f) * beat);
+        if (hurtEdge != null)
+        {
+            float hpk = pc != null ? 1f - pc.Hp / PlayerController.MaxHp : 0f;
+            float flash = pc != null ? Mathf.Clamp01(1f - (Time.time - pc.LastHurt) / 0.6f) : 0f;
+            hurtEdge.color = new Color(0.65f, 0.04f, 0.03f, dead ? 0f : Mathf.Clamp01(hpk * 0.55f + flash * 0.6f));
+        }
 
         // --- Etkileşim / bildirim ---
         string prompt = pc != null && pc.InteractPrompt != null ? pc.InteractPrompt : "";
@@ -717,6 +753,7 @@ public partial class GameUI : MonoBehaviour
             case PlayerRole.Atesci: return "flame";
             case PlayerRole.Makasci: return "wrench";
             case PlayerRole.Nisanci: return "crosshair";
+            case PlayerRole.Asci: return "chef";
             default: return "person";
         }
     }

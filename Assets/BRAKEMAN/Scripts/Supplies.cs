@@ -120,6 +120,7 @@ public class Supplies : NetworkBehaviour
     void Update()
     {
         if (!IsServer || !IsSpawned || !RoleManager.IsPlaying) return;
+        DevMode.ServerTick();   // sunum modu: sınırsız kaynak / ölümsüzlük
         float dt = Time.deltaTime;
         var td = TrainDamage.Instance;
 
@@ -306,6 +307,22 @@ public class Supplies : NetworkBehaviour
     public void GrantFree(UpgradeType u)
     {
         if (IsServer) SetOwned(u);
+    }
+
+    /// <summary>Sunucu: sunum modu — geliştirmeyi aç / kapat.</summary>
+    public void DevSet(UpgradeType u, bool on)
+    {
+        if (!IsServer) return;
+        switch (u)
+        {
+            case UpgradeType.Zirh: Zirh.Value = on; break;
+            case UpgradeType.VerimliKazan: VerimliKazan.Value = on; break;
+            case UpgradeType.GucluFren: GucluFren.Value = on; break;
+            case UpgradeType.Projektor: Projektor.Value = on; break;
+            case UpgradeType.Durbun: Durbun.Value = on; break;
+            case UpgradeType.UzunSarjor: UzunSarjor.Value = on; break;
+            case UpgradeType.NamluFreni: NamluFreni.Value = on; break;
+        }
     }
 
     void SetOwned(UpgradeType u)

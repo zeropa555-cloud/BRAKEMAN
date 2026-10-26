@@ -265,7 +265,10 @@ public static class UiKit
         btn.transition = Selectable.Transition.None;
         btn.targetGraphic = bg;
         if (onClick != null) btn.onClick.AddListener(onClick);
-        btn.onClick.AddListener(() => GameAudio.Play2D("lever", 0.22f));
+        // tıklama sesi: büyük turuncu düğme (OYUNU BAŞLAT vb.) piyano akoru, kırmızı (çık/ayrıl) yumuşak tık, diğerleri şalter "klak"
+        string sfx = style == BtnStyle.Primary ? "ui_confirm" : style == BtnStyle.Danger ? "ui_back" : "ui_click";
+        float vol = style == BtnStyle.Primary ? 0.55f : 0.45f;
+        btn.onClick.AddListener(() => GameAudio.Play2D(sfx, vol));
 
         var ui = rt.gameObject.AddComponent<UiButton>();
         ui.Setup(btn, style, bg, outline, txt, iconImg, accentBar);

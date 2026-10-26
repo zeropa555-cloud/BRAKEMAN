@@ -63,7 +63,7 @@ public class Boiler : NetworkBehaviour
         float heat = 0.12f * fuel;
         float usage = 2f * notch;
         float leak = 0.5f + 0.03f * p;
-        p = Mathf.Clamp(p + (heat - usage - leak) * dt, 0f, 130f);
+        p = Mathf.Clamp(p + (heat - usage - leak - RandomEvents.PressureDrain) * dt, 0f, 130f);   // patlak boru basıncı kaçırır
         Pressure.Value = p;
 
         if (Lockout.Value > 0f) Lockout.Value = Mathf.Max(0f, Lockout.Value - dt);

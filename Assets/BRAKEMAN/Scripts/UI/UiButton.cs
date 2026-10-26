@@ -39,7 +39,7 @@ public class UiButton : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler
     public void OnPointerEnter(PointerEventData e)
     {
         hover = true;
-        if (Interactable) GameAudio.Play2D("lever", 0.06f);
+        if (Interactable) GameAudio.Play2D("ui_hover", 0.3f);
     }
     public void OnPointerExit(PointerEventData e) { hover = false; down = false; }
     public void OnPointerDown(PointerEventData e) { down = true; }

@@ -66,20 +66,21 @@ public class CharacterAnimator : MonoBehaviour
         // koşu animasyonunun hızından hızlı gidiyorsa animasyonu da hızlandır (ayak kayması olmasın)
         animator.SetFloat("MoveMul", Mathf.Clamp(speed / 5f, 1f, 1.6f));
 
-        bool working = false, dead = false, carry = false;
+        bool working = false, dead = false, carry = false, crouch = false;
         int punch = lastPunch, shoot = lastShoot;
         if (pc != null && pc.IsSpawned)
         {
             working = pc.IsWorking.Value;
             dead = pc.IsDead.Value;
-            carry = pc.CarryingCoal.Value;
+            carry = pc.CarryingCoal.Value || pc.CarryDish.Value != 0;
+            crouch = pc.Crouching.Value;
             punch = pc.PunchCount.Value;
             shoot = pc.ShootCount.Value;
         }
         else if (bot != null && bot.IsSpawned)
         {
             working = bot.Working.Value;
-            carry = bot.Carrying.Value;
+            carry = bot.Carrying.Value || bot.CarryDish.Value != 0;
             shoot = bot.ShootCount.Value;
             punch = bot.PunchCount.Value;
         }
@@ -88,7 +89,16 @@ public class CharacterAnimator : MonoBehaviour
         animator.SetBool("Working", working && speed < 0.6f);
         animator.SetBool("Dead", dead);
         animator.SetBool("Carry", carry);
+        if (paramAnim != animator)
+        {   // eski kontrolcüde "Crouch" yoksa uyarı yağmasın
+            paramAnim = animator; hasCrouch = false;
+            foreach (var p in animator.parameters) if (p.name == "Crouch") hasCrouch = true;
+        }
+        if (hasCrouch) animator.SetBool("Crouch", crouch && !dead);
     }
+
+    Animator paramAnim;
+    bool hasCrouch;
 
     // ---------------- Merdiven: tırmanma pozu (kodla) ----------------
     // Animasyon setinde tırmanma klibi yok: o anki duruşun üstüne kollar yukarıda, sırayla uzanır,

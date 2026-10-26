@@ -28,6 +28,19 @@ public static class TrainPosts
                 }
                 break;
             }
+            case PlayerRole.Asci:
+            {
+                var dc = DiningCar.Instance;
+                if (dc != null)
+                {
+                    Transform st = dc.cookStand != null ? dc.cookStand : dc.transform;
+                    pos = st.position;
+                    if (dc.cookStand == null) pos.y = 1.25f;
+                    rot = st.rotation;
+                    return true;
+                }
+                break;
+            }
             case PlayerRole.Nisanci:
             {
                 // Mermi sandığının olduğu vagonun çatısı (yoksa ortadaki sağlam vagon)

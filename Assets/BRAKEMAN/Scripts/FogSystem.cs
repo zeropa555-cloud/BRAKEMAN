@@ -28,7 +28,7 @@ public class FogSystem : NetworkBehaviour
     bool caughtAnnounced;
     int lastBand;
 
-    public float Speed => (baseSpeed + speedGain * Mathf.Clamp01(TrainController.CurrentDistance / finalDistance)) * (Time.time < slowUntil ? 0.4f : 1f);
+    public float Speed => (baseSpeed + speedGain * Mathf.Clamp01(TrainController.CurrentDistance / finalDistance)) * (Time.time < slowUntil ? 0.4f : 1f) * RandomEvents.FogSpeedMul;
 
     float slowUntil, flareClear;
 
@@ -85,7 +85,7 @@ public class FogSystem : NetworkBehaviour
         // Görsel (herkes)
         if (wall != null) wall.transform.position = new Vector3(0f, 25f, WorldZ - 15f);
         float closeness = 1f - Mathf.Clamp01(Gap / 250f);
-        float density = Mathf.Lerp(clearDensity, thickDensity, closeness * closeness);
+        float density = Mathf.Lerp(clearDensity, thickDensity, closeness * closeness) * (1f + 0.8f * RandomEvents.StormBlend);   // fırtınada görüş düşer
         // fişek ışığı sisi dağıtır (yumuşak geçiş)
         flareClear = Mathf.MoveTowards(flareClear, FlareShot.FogClear, Time.deltaTime * 0.8f);
         RenderSettings.fogDensity = Mathf.Lerp(density, clearDensity * 0.45f, flareClear * 0.85f);
@@ -94,7 +94,7 @@ public class FogSystem : NetworkBehaviour
         float dt = Time.deltaTime;
 
         // Güvenli bölgede sis durur (ve kimseye zarar vermez)
-        if (TrainController.AtSafeZone) return;
+        if (TrainController.AtSafeZone || DevMode.Has(DevMode.FogFreeze)) return;
 
         float fog = FogDistance.Value + Speed * dt;
         // Sis trenin arkasından en fazla 30 m içeri girer
@@ -128,6 +128,15 @@ public class FogSystem : NetworkBehaviour
             }
         }
         else if (Gap > 40f) caughtAnnounced = false;
+    }
+
+    /// <summary>Sunum modu: sisi trenin arkasına, başlangıç mesafesine geri koy.</summary>
+    public void DevReset()
+    {
+        if (!IsServer) return;
+        FogDistance.Value = TrainRearDistance - startGap;
+        lastBand = 0;
+        caughtAnnounced = false;
     }
 
     static float Threshold(int band) => band == 1 ? 150f : band == 2 ? 80f : band == 3 ? 40f : 9999f;

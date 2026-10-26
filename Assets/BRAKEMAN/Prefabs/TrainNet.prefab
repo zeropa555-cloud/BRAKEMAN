@@ -21,6 +21,10 @@ GameObject:
   - component: {fileID: 1613075358793106306}
   - component: {fileID: 7700313556133210214}
   - component: {fileID: 4501836473425358849}
+  - component: {fileID: 5089071477281957485}
+  - component: {fileID: 7260776677230561360}
+  - component: {fileID: 7583545519501815036}
+  - component: {fileID: 4571941661363582543}
   m_Layer: 0
   m_Name: TrainNet
   m_TagString: Untagged
@@ -297,3 +301,97 @@ MonoBehaviour:
   witnessRange: 9
   vipMinWagon: 1
   vipMaxWagon: 3
+--- !u!114 &5089071477281957485
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6206799810216964489}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f97ee10d8293be14ea1406df771e3099, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::RandomEvents
+  ShowTopMostFoldoutHeaderGroup: 1
+  firstEventAfter: {x: 70, y: 110}
+  gapBetween: {x: 55, y: 100}
+  stormSeconds: 55
+  stormSpeedMul: 0.85
+  lightningDamage: 10
+  leakPressureDrain: 6
+  leakFixSeconds: 5
+  fireDamagePerSecond: 1.6
+  fireGrowPerSecond: 0.02
+  extinguishPerSecond: 0.3
+  surgeSeconds: 22
+  surgeSpeedMul: 1.9
+--- !u!114 &7260776677230561360
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6206799810216964489}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 717a09f3ac2092940aafd0b960f66f72, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Economy
+  ShowTopMostFoldoutHeaderGroup: 1
+  startMoney: 60
+--- !u!114 &7583545519501815036
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6206799810216964489}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 07f03562988a1564396869ce806ba170, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Kitchen
+  ShowTopMostFoldoutHeaderGroup: 1
+  cayModel: {fileID: 919132149155446097, guid: f0f38f85a4c82994a8517dafbe000aad, type: 3}
+  sandvicModel: {fileID: 919132149155446097, guid: 14ec189749770ca4fb7b6efd045d47b0, type: 3}
+  menemenModel: {fileID: 919132149155446097, guid: 0cf78d388bed8844f86dec27dc657c9b, type: 3}
+  kofteModel: {fileID: 919132149155446097, guid: aedf12c7a5293b54e9d4c685394a719b, type: 3}
+  orderEvery: {x: 18, y: 30}
+  patience: 110
+  maxOrders: 4
+  botCookSeconds: 16
+  Pantry:
+    UpdateTraits:
+      MinSecondsBetweenUpdates: 0
+      MaxSecondsBetweenUpdates: 0
+  Pass:
+    UpdateTraits:
+      MinSecondsBetweenUpdates: 0
+      MaxSecondsBetweenUpdates: 0
+  Orders:
+    UpdateTraits:
+      MinSecondsBetweenUpdates: 0
+      MaxSecondsBetweenUpdates: 0
+--- !u!114 &4571941661363582543
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6206799810216964489}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f7cf8b5793259fe4da0b8a6f35633d28, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::TurretSystem
+  ShowTopMostFoldoutHeaderGroup: 1
+  baseModel: {fileID: 919132149155446097, guid: 3a854058acb6cf5428b7ac6e8a7a5def, type: 3}
+  headL1: {fileID: 919132149155446097, guid: b3f2d95b5d27d534a97be866bcb48ea7, type: 3}
+  headL2: {fileID: 919132149155446097, guid: f339679afd12a9244be1d5063847e75a, type: 3}
+  headL3: {fileID: 919132149155446097, guid: bf0cdf4f9e1908a459d0ac27445ff3d5, type: 3}
+  spinL3: {fileID: 919132149155446097, guid: c186545dbd5852a418d60a2c59928257, type: 3}
+  Turrets:
+    UpdateTraits:
+      MinSecondsBetweenUpdates: 0
+      MaxSecondsBetweenUpdates: 0

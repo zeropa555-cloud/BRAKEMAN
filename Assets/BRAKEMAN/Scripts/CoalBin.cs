@@ -33,6 +33,6 @@ public class CoalBin : Interactable
     public override void Interact(PlayerController player)
     {
         var b = Boiler.Instance;
-        if (b != null && !player.CarryingCoal.Value) b.TakeCoalRpc();
+        if (b != null && !player.CarryingCoal.Value && player.CarryDish.Value == 0) b.TakeCoalRpc();
     }
 }

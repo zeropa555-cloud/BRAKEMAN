@@ -13,7 +13,9 @@ PREV = r"D:\indirilenler\BRAKEMAN_Assets\gear_preview"
 os.makedirs(OUT, exist_ok=True)
 os.makedirs(PREV, exist_ok=True)
 
-ROLES = {"Worker_Male": "Makinist", "Casual_Bald": "Atesci", "Worker_Female": "Makasci", "Soldier_Male": "Nisanci"}
+ROLES = {"Worker_Male": "Makinist", "Casual_Bald": "Atesci", "Worker_Female": "Makasci", "Soldier_Male": "Nisanci", "Casual2_Male": "Asci", "OldClassy_Male": "Silahci"}
+# Sadece bazılarını üretmek için: ONLY = ["Casual2_Male"] (boşsa hepsi)
+ONLY = globals().get("ONLY", [])
 
 def U(v):  # Blender dünya -> Unity ekseni (diğer scriptlerle aynı çevrim)
     return [-v.x, v.z, -v.y]
@@ -42,6 +44,7 @@ def mats():
         SOOT=mat("GearSoot", (0.03, 0.03, 0.03), 0.0, 0.95),
         CANVAS=mat("GearCanvas", (0.16, 0.14, 0.09), 0.0, 0.9),
         LAMP=mat("GearLamp", (1.0, 0.75, 0.35), 0.0, 0.3, emit=(1.0, 0.65, 0.25)),
+        WHITE=mat("GearWhite", (0.85, 0.83, 0.78), 0.0, 0.8),
     )
 
 # ------------------------------------------------------------------ çerçeve (karakterin yerel ekseni)
@@ -309,7 +312,76 @@ def gear_nisanci(B, M):
         gcyl(F, x, fr + H * 0.047, zg, H * 0.06, H * 0.006, M["LENS"], "Head", axis='f', verts=16)
     gtorus(F, cx, cy, zg, 1.0, H * 0.018, M["LEATH2"], "Head", sx=hw * 1.03, sy=hd * 1.03)
 
-BUILD = {"Makinist": gear_makinist, "Atesci": gear_atesci, "Makasci": gear_makasci, "Nisanci": gear_nisanci}
+def gear_asci(B, M):
+    # aşçı şapkası (uzun, kabarık tepe) + beyaz önlük + kırmızı boyun mendili + belde kepçe
+    F, (rx, fy, uz) = B["Head"]
+    H = uz[1] - uz[0]
+    zb = uz[0] + H * 0.8
+    cx, cy, hw, hd, fr, bk = slab(F, zb, HEAD_G, H * 0.04)
+    r = max(hw, hd) * 1.05
+    gcyl(F, cx, cy, zb + H * 0.12, r, H * 0.3, M["WHITE"], "Head", verts=24)                 # şapkanın gövdesi
+    gsphere(F, cx, cy, zb + H * 0.32, r * 1.25, M["WHITE"], "Head", 1, 1, 0.6)               # kabarık tepe
+    for k in range(5):
+        a = k / 5 * math.pi * 2
+        gsphere(F, cx + math.cos(a) * r * 0.75, cy + math.sin(a) * r * 0.75, zb + H * 0.36, r * 0.45, M["WHITE"], "Head")
+    gtorus(F, cx, cy, zb, 1.0, H * 0.02, M["WHITE"], "Head", sx=r, sy=r)                     # şapka bandı
+    # boyunda kırmızı mendil
+    Fn, _ = B["Neck"]
+    ncx, ncy, nhw, nhd, nfr, nbk = ring(Fn, 0.0, NECK_G, 0.06, 1.15, 0.045, M["RED"], "Neck")
+    gsphere(Fn, ncx, nfr + 0.04, -0.03, 0.06, M["RED"], "Neck")
+    # beyaz önlük: göğüsten dizlere, kenarı kırmızı
+    Ft, (trx, tfy, tuz) = B["Torso"]
+    Fh, (hrx, hfy, huz) = B["Hips"]
+    tz = (tuz[0] + tuz[1]) * 0.5
+    tcx, tcy, thw, thd, tfr, tbk = slab(Ft, tz, BODY_G, 0.1)
+    th = (tuz[1] - tuz[0])
+    hcx, hcy, hhw, hhd, hfr, hbk = slab(Fh, 0.0, HIP_G, 0.12)
+    aw = max(thw * 1.4, hhw * 1.4)
+    gbox(Ft, tcx, tfr + 0.03, tz - th * 0.35, aw * 1.15, 0.035, th * 1.7, M["WHITE"], "Torso", bev=0.015)
+    gbox(Fh, hcx, hfr + 0.04, -0.28, hhw * 1.9, 0.035, 0.8, M["WHITE"], "Hips", bev=0.015)
+    gbox(Fh, hcx, hfr + 0.06, -0.66, hhw * 1.92, 0.02, 0.05, M["RED"], "Hips")
+    gbox(Fh, hcx, hfr + 0.065, -0.12, hhw * 0.7, 0.012, 0.18, M["WHITE"], "Hips", bev=0.01)  # cep
+    for s in (-1, 1):
+        gbox(Ft, tcx + s * thw * 0.5, tcy, tuz[1] + 0.06, 0.05, thd * 2.3, 0.035, M["WHITE"], "Torso")
+    # belde asılı kepçe
+    hcx2, hcy2, w2, d2, fr2, bk2 = slab(Fh, 0.1, HIP_G, 0.08)
+    gcyl(Fh, hcx2 + w2 * 1.1, hcy2, -0.1, 0.015, 0.35, M["METAL"], "Hips")
+    gsphere(Fh, hcx2 + w2 * 1.1, hcy2, -0.3, 0.06, M["METAL"], "Hips", 1, 1, 0.5)
+
+def gear_silahci(B, M):
+    # istasyondaki silah tüccarı: geniş kenarlı şapka + şapkada gözlük, göz bandı, çapraz fişeklik, belde tabanca kılıfı
+    F, (rx, fy, uz) = B["Head"]
+    H = uz[1] - uz[0]
+    zb = uz[0] + H * 0.68
+    cx, cy, hw, hd, fr, bk = slab(F, zb, HEAD_G, H * 0.04)
+    r = max(hw, hd)
+    gcyl(F, cx, cy, zb, r * 1.9, H * 0.025, M["LEATH2"], "Head", verts=32)                   # şapka kenarı
+    gcyl(F, cx, cy, zb + H * 0.13, r * 1.0, H * 0.26, M["LEATH2"], "Head", verts=24, r2=r * 0.9)   # tepe
+    gtorus(F, cx, cy, zb + H * 0.03, 1.0, H * 0.02, M["RED"], "Head", sx=r * 1.02, sy=r * 1.02)    # bant
+    for s in (-1, 1):                                                                          # şapkada gözlük
+        x = cx + s * r * 0.35
+        gcyl(F, x, fr - H * 0.05, zb + H * 0.1, H * 0.07, H * 0.06, M["BRASS"], "Head", axis='f', verts=16)
+        gcyl(F, x, fr - H * 0.02, zb + H * 0.1, H * 0.055, H * 0.006, M["LENS"], "Head", axis='f', verts=16)
+    zg = uz[0] + H * 0.55                                                                     # göz bandı
+    cx2, cy2, hw2, hd2, fr2, bk2 = slab(F, zg, HEAD_G, H * 0.03)
+    gtorus(F, cx2, cy2, zg, 1.0, H * 0.012, M["SOOT"], "Head", sx=hw2 * 1.03, sy=hd2 * 1.03)
+    gcyl(F, cx2 - hw2 * 0.3, fr2 + H * 0.01, zg, H * 0.07, H * 0.02, M["SOOT"], "Head", axis='f', verts=12)
+    # çapraz fişeklik
+    Ft, (trx, tfy, tuz) = B["Torso"]
+    tz = (tuz[0] + tuz[1]) / 2
+    tcx, tcy, thw, thd, tfr, tbk = slab(Ft, tz, BODY_G, 0.12)
+    gbox(Ft, tcx, tfr + 0.03, tz, thw * 2.6, 0.04, 0.12, M["LEATH"], "Torso", extra=tilt('f', -38))
+    for k in range(6):
+        t = (k - 2.5) / 3.0
+        a = math.radians(-38)
+        gcyl(Ft, tcx + t * thw * 1.1 * math.cos(a), tfr + 0.06, tz + t * thw * 1.1 * math.sin(a), 0.024, 0.13, M["BRASS"], "Torso", extra=tilt('f', -38))
+    # belde kemer + kılıf
+    Fh, (hrx, hfy, huz) = B["Hips"]
+    cxh, cyh, w, d, frh, bkh = ring(Fh, 0.12, HIP_G, 0.08, 1.07, 0.05, M["LEATH2"], "Hips")
+    gbox(Fh, cxh + w * 1.05, cyh, -0.05, 0.08, 0.14, 0.3, M["LEATH"], "Hips", bev=0.02)
+    gbox(Fh, cxh + w * 1.05, cyh + 0.03, 0.12, 0.05, 0.08, 0.1, M["METAL"], "Hips")
+
+BUILD = {"Makinist": gear_makinist, "Atesci": gear_atesci, "Makasci": gear_makasci, "Nisanci": gear_nisanci, "Asci": gear_asci, "Silahci": gear_silahci}
 
 # ------------------------------------------------------------------ önizleme
 def render(char, fname, right, fwd, center, height):
@@ -335,6 +407,7 @@ def render(char, fname, right, fwd, center, height):
 # ------------------------------------------------------------------ ana döngü
 report = {}
 for char, role in ROLES.items():
+    if ONLY and char not in ONLY: continue
     PARTS.clear()
     arm, meshes = load_char(char)
     M = mats()

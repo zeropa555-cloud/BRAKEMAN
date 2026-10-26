@@ -14,6 +14,8 @@ public class BotController : NetworkBehaviour
 {
     public readonly NetworkVariable<PlayerRole> Role = new NetworkVariable<PlayerRole>();
     public readonly NetworkVariable<bool> Carrying = new NetworkVariable<bool>();
+    /// <summary>Elinde servis tabağı (Aşçı botu).</summary>
+    public readonly NetworkVariable<byte> CarryDish = new NetworkVariable<byte>();
     /// <summary>Animasyon için: bir işle uğraşıyor (sunucu yazar).</summary>
     public readonly NetworkVariable<bool> Working = new NetworkVariable<bool>();
     /// <summary>Animasyon için: her atışta artar (sunucu yazar).</summary>
@@ -177,6 +179,7 @@ public class BotController : NetworkBehaviour
             case PlayerRole.Atesci: AtesciBrain(dt); break;
             case PlayerRole.Makasci: MakasciBrain(dt); break;
             case PlayerRole.Nisanci: NisanciBrain(dt); break;
+            case PlayerRole.Asci: AsciBrain(dt); break;
             default: IdleBrain(dt); break;
         }
 
@@ -195,6 +198,113 @@ public class BotController : NetworkBehaviour
 
         bool w = Time.time < workUntil && curSpeed < 0.3f && !climbing;
         if (Working.Value != w) Working.Value = w;
+    }
+
+    // ---------------- TARET (Makasçı botu) ----------------
+    int turretBusy = -1, turretMode;
+    float turretTick;
+
+    bool TurretWork(float dt)
+    {
+        var ts = TurretSystem.Instance;
+        var td = TrainDamage.Instance;
+        if (ts == null) return false;
+        bool Alive(int i) => td == null || td.IsAlive(i);
+
+        // devam eden iş bitti mi?
+        if (turretBusy >= 0)
+        {
+            var cur = ts.Get(turretBusy);
+            bool done = !Alive(turretBusy)
+                     || (turretMode == 3 && (cur.level == 0 || cur.hp >= TurretSystem.MaxHp))
+                     || (turretMode == 1 && (cur.level != 0 || ts.Kits.Value <= 0))
+                     || (turretMode == 2 && (cur.level == 0 || cur.level >= TurretSystem.MaxLevel || ts.UpgradeKits.Value <= 0));
+            if (done) turretBusy = -1;
+        }
+        if (turretBusy < 0)
+        {
+            for (int i = 0; i < ts.Turrets.Count && turretBusy < 0; i++)
+                if (Alive(i) && ts.Get(i).level > 0 && ts.Get(i).hp < 40f) { turretBusy = i; turretMode = 3; }
+            if (turretBusy < 0 && ts.Kits.Value > 0)
+                for (int i = ts.Turrets.Count - 1; i >= 0 && turretBusy < 0; i--)
+                    if (Alive(i) && ts.Get(i).level == 0 && TurretMount.ForWagon(i) != null) { turretBusy = i; turretMode = 1; }
+            if (turretBusy < 0 && ts.UpgradeKits.Value > 0)
+            {
+                int best = -1, bestLv = 99;
+                for (int i = 0; i < ts.Turrets.Count; i++)
+                {
+                    var t = ts.Get(i);
+                    if (Alive(i) && t.level > 0 && t.level < TurretSystem.MaxLevel && t.level < bestLv) { bestLv = t.level; best = i; }
+                }
+                if (best >= 0) { turretBusy = best; turretMode = 2; }
+            }
+            turretTick = turretMode == 3 ? 0.25f : 2.5f;
+        }
+        if (turretBusy < 0) return false;
+
+        var m = TurretMount.ForWagon(turretBusy);
+        if (m == null) { turretBusy = -1; return false; }
+        if (!GoTo(m.StandPoint, dt)) return true;
+        Vector3 look = m.transform.position - transform.position; look.y = 0f;
+        if (look.sqrMagnitude > 0.01f) FaceRotation(Quaternion.LookRotation(look), dt);
+        workUntil = Time.time + 0.5f;
+        turretTick -= dt;
+        if (turretTick <= 0f)
+        {
+            switch (turretMode)
+            {
+                case 1: ts.Install(turretBusy); turretBusy = -1; break;
+                case 2: ts.Upgrade(turretBusy); turretBusy = -1; break;
+                default: ts.Repair(turretBusy, 0.25f); turretTick = 0.25f; break;
+            }
+        }
+        return true;
+    }
+
+    // ---------------- AŞÇI ----------------
+    // Pişirmeyi Kitchen kendisi yapar (bot aşçıyken tezgaha "İyi" tabak çıkar); bot tabağı alıp yolcuya götürür.
+    void AsciBrain(float dt)
+    {
+        var k = Kitchen.Instance;
+        var dc = DiningCar.Instance;
+        if (k == null || dc == null) { IdleBrain(dt); return; }
+        Vector3 passPos = dc.passStand != null ? dc.passStand.position : dc.pass.position;
+
+        if (CarryDish.Value != 0)
+        {
+            int who = k.OrderFor(Kitchen.DishOf(CarryDish.Value));
+            var po = who >= 0 ? SecretMission.VipObject(who) : null;
+            if (po == null)
+            {
+                // isteyen kalmadı: tezgaha geri bırak
+                if (GoTo(new Vector3(passPos.x, transform.position.y, passPos.z), dt)) k.BotReturn(this);
+                return;
+            }
+            Vector3 pp = po.transform.position;
+            Vector3 aisle = new Vector3(Mathf.Sign(pp.x) * 0.35f, transform.position.y, pp.z);
+            if (!GoTo(aisle, dt)) return;
+            Vector3 look = pp - transform.position; look.y = 0f;
+            if (look.sqrMagnitude > 0.01f) FaceRotation(Quaternion.LookRotation(look), dt);
+            if (cooldown <= 0f) { k.BotServe(this, who); cooldown = 0.8f; }
+            return;
+        }
+
+        int slot = k.BotPickSlot();
+        if (slot >= 0)
+        {
+            if (!GoTo(new Vector3(passPos.x, transform.position.y, passPos.z), dt)) return;
+            if (dc.passStand != null) FaceRotation(dc.passStand.rotation, dt);
+            if (cooldown <= 0f) { k.BotTake(this, slot); cooldown = 0.6f; }
+            return;
+        }
+
+        // boşta: ocağın başında pişiriyor
+        Vector3 cs = dc.cookStand != null ? dc.cookStand.position : dc.stove.position;
+        if (GoTo(new Vector3(cs.x, transform.position.y, cs.z), dt))
+        {
+            if (dc.cookStand != null) FaceRotation(dc.cookStand.rotation, dt);
+            if (k.Orders.Count > 0) workUntil = Time.time + 0.5f;
+        }
     }
 
     // ---------------- MAKİNİST ----------------
@@ -454,6 +564,9 @@ public class BotController : NetworkBehaviour
             return;
         }
 
+        // 1b) Taretler: bozulanı tamir et, kit varsa kur / geliştir
+        if (TurretWork(dt)) return;
+
         // 2) Hasarlı vagonu tamir et (75'in altına düşeni seç, 100'e kadar onar)
         if (td != null && td.CanRepair)
         {
@@ -530,6 +643,7 @@ public class BotController : NetworkBehaviour
             float dist = Vector3.Distance(c.transform.position, transform.position);
             if (dist > 60f) continue;
             var z = c.GetComponentInParent<LootZone>();
+            if (CreatureController.LurkerIn(z)) continue;   // içeride zombi var: bot girmez (oyuncular temizlesin)
             bool humanThere = false;
             if (z != null)
                 foreach (var p in PlayerController.All)

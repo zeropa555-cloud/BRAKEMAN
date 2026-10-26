@@ -123,8 +123,9 @@ public partial class GameUI
         {
             mapAutoOpened = loot;
             mapOpen = true;
+            GameAudio.Play2D("ui_open", 0.5f);
         }
-        if (mPressed && !paused && !upgradesOpen) mapOpen = !mapOpen;
+        if (mPressed && !paused && !upgradesOpen) { mapOpen = !mapOpen; GameAudio.Play2D(mapOpen ? "ui_open" : "ui_back", 0.45f); }
     }
 
     // =====================================================================

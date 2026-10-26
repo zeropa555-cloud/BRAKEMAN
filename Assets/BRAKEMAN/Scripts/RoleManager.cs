@@ -24,6 +24,7 @@ public class RoleManager : NetworkBehaviour
     readonly NetworkVariable<ulong> atesci = new NetworkVariable<ulong>(Empty);
     readonly NetworkVariable<ulong> makasci = new NetworkVariable<ulong>(Empty);
     readonly NetworkVariable<ulong> nisanci = new NetworkVariable<ulong>(Empty);
+    readonly NetworkVariable<ulong> asci = new NetworkVariable<ulong>(Empty);
 
     readonly Dictionary<PlayerRole, BotController> bots = new Dictionary<PlayerRole, BotController>();
 
@@ -37,6 +38,7 @@ public class RoleManager : NetworkBehaviour
             case PlayerRole.Atesci: return atesci;
             case PlayerRole.Makasci: return makasci;
             case PlayerRole.Nisanci: return nisanci;
+            case PlayerRole.Asci: return asci;
             default: return null;
         }
     }
