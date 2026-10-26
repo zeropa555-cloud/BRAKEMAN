@@ -261,6 +261,22 @@ public partial class GameUI : MonoBehaviour
 
     static int QualityIndex(int slot, int count) => slot == 0 ? 0 : slot == 1 ? Mathf.Max(0, count / 2) : Mathf.Max(0, count - 1);
 
+    /// <summary>Alt ortadaki kısa tuş ipucu: herkes için ortak + rolüne özel satır.</summary>
+    static string HelpLine(PlayerRole role)
+    {
+        string common = "WASD yürü  ·  Shift koş  ·  Space zıpla  ·  E / Q etkileşim  ·  F fener  ·  M harita  ·  Esc menü";
+        string mine;
+        switch (role)
+        {
+            case PlayerRole.Nisanci: mine = "Sol tık ateş  ·  R doldur  ·  G fişek  ·  1 tüfek / 2 bıçak  ·  B süngü tak  ·  V süngü/dipçik"; break;
+            case PlayerRole.Atesci: mine = "Sol tık kürekle vur  ·  X kılıfa koy (yumruk)  ·  kömürü kutudan al, ocağa at"; break;
+            case PlayerRole.Makinist: mine = "Sol tık anahtarla vur  ·  X kılıfa koy (yumruk)  ·  gaz kolu, fren, korna"; break;
+            case PlayerRole.Makasci: mine = "Sol tık levyeyle vur  ·  X kılıfa koy (yumruk)  ·  makas kolu, tamir paneli"; break;
+            default: mine = "Sol tık vur"; break;
+        }
+        return mine + "\n" + common;
+    }
+
     // ======================= HUD =======================
     void UpdateHud(BrakemanNetwork net)
     {
@@ -301,6 +317,7 @@ public partial class GameUI : MonoBehaviour
         upgradesText.gameObject.SetActive(showRes);
         if (hudSince < 0f) hudSince = Time.time;
         hudHelp.enabled = Time.time - hudSince < 45f;               // tuş ipuçları başta bir süre
+        if (hudHelp.enabled) hudHelp.text = HelpLine(role);
 
         if (tc != null)
         {
@@ -448,6 +465,18 @@ public partial class GameUI : MonoBehaviour
         // --- Makas / harita ---
         UpdateMap(role, d);
 
+        // --- Dayanıklılık + elindeki alet ---
+        var lp = PlayerController.Local;
+        bool showSt = lp != null && !lp.IsDead.Value;
+        if (staminaRoot.activeSelf != showSt) staminaRoot.SetActive(showSt);
+        if (showSt)
+        {
+            float st01 = lp.Stamina01;
+            staminaBar.Set(st01, lp.Exhausted ? UiKit.Danger : st01 < 0.3f ? new Color(0.95f, 0.65f, 0.2f) : UiKit.Accent);
+            staminaLabel.text = lp.Exhausted ? "YORGUN — NEFESLEN" : "DAYANIKLILIK";
+            staminaWeapon.text = lp.MeleeLabel.ToUpper(new System.Globalization.CultureInfo("tr-TR"));
+        }
+
         // --- Nişancı ---
         var armory = Armory.Instance;
         bool gunner = role == PlayerRole.Nisanci && armory != null;
@@ -587,15 +616,15 @@ public partial class GameUI : MonoBehaviour
             if (role == PlayerRole.Makasci)
             {
                 int shown = 0;
-                for (int i = ss.NextIndex.Value; i < ss.Distances.Count && shown < 3; i++, shown++)
+                for (int i = ss.NextIndex.Value; i < ss.Distances.Count && shown < 2; i++, shown++)
                 {
                     if (ss.IsChoice(i))
                     {
                         var tgt = ss.ChoiceTarget(i);
-                        map += $"<b>KAVŞAK</b>  <color={UiKit.AccentHex}>{Mathf.Max(0f, ss.Distances[i] - dist):0} m</color>\n" +
-                               $"   SOL → {(tgt != null ? tgt.stationName : "yerleşim")} (yağma)  ·  SAĞ → ana hat";
+                        map += $"<b>KAVŞAK</b>  <color={UiKit.AccentHex}>{Mathf.Max(0f, ss.Distances[i] - dist):0} m</color>";
                         if (i == ss.NextIndex.Value)
-                            map += $"  <color={UiKit.AccentHex}>({(ss.Setting.Value == Branch.Sol ? "yağmaya" : "düz")})</color>";
+                            map += $"   <color={UiKit.AccentHex}>şu an: {(ss.Setting.Value == Branch.Sol ? "YAĞMAYA" : "DÜZ")}</color>";
+                        map += $"\n   SOL → {(tgt != null ? tgt.stationName : "yerleşim")}  ·  SAĞ → ana hat";
                         map += "\n";
                         continue;
                     }
@@ -618,7 +647,7 @@ public partial class GameUI : MonoBehaviour
                         bool isDebris = e.type == TrackEventType.Enkaz;
                         if (isDebris && dn++ < cleared) continue;
                         float ahead = e.distance - dist;
-                        if (ahead + e.length < 0f || listed >= 2) continue;
+                        if (ahead + e.length < 0f || listed >= 1) continue;
                         listed++;
                         map += isDebris
                             ? $"\n<color={UiKit.DangerHex}>Rayda enkaz — {Mathf.Max(0f, ahead):0} m</color>"

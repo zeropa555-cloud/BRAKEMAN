@@ -53,6 +53,7 @@ public static class BrakemanSceneBuilder
     static void Build(bool force)
     {
         if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+        trackTileChecked = false; trackTileCache = null;
 
         EnsureFolder(RootDir);
         EnsureFolder(MatDir);
@@ -83,11 +84,13 @@ public static class BrakemanSceneBuilder
         UpgradeCharacters();
         UpgradePassengers();
         UpgradeWeapons();
+        UpgradeMelee();
         UpgradeGear();
         UpgradeCoal();
         UpgradeCab();
         UpgradeCabShell();
         UpgradeWagonShell();
+        UpgradeExterior();
         player = Load(PlayerPath);
         bot = Load(BotPath);
         creature = Load(CreaturePath);
@@ -1622,6 +1625,7 @@ public static class BrakemanSceneBuilder
         string path = $"{PassengerPropDir}/{name}.fbx";
         if (Load(path) == null) return;
         SetupImportMats(path, PassengerMatDefs, "Passenger");
+        TameGlow($"{MatDir}/Props/Passenger_PGlow.mat", new Color(1f, 0.62f, 0.3f), 1.3f);
 
         // yolcunun oturduğu bankın merkezi
         float pz = seat.localPosition.z, bz = pz;
@@ -2198,6 +2202,130 @@ public static class BrakemanSceneBuilder
         if (changed) imp.SaveAndReimport();
     }
 
+    // =====================================================================
+    // YAKIN DÖVÜŞ ALETLERİ (Blender: melee.py): kürek / İngiliz anahtarı / levye / süngü
+    // Birinci şahıs modeller PlayerController'a verilir; üçüncü şahısta sağ ele (Melee_TP),
+    // Nişancı'da tüfeğin namlusuna (Bayonet_TP). Bir kez eklenir; elle ayarın korunur.
+    // =====================================================================
+    const string MeleeDir = RootDir + "/Art/Models/Weapons";
+
+    static void UpgradeMelee()
+    {
+        string[] files = { "Melee_Shovel", "Melee_Wrench", "Melee_Crowbar", "Melee_Bayonet" };
+        if (Load($"{MeleeDir}/Melee_Shovel.fbx") == null) { Debug.LogWarning("BRAKEMAN: yakın dövüş modelleri yok (Blender'da melee.py çalıştır)."); return; }
+        var defs = new (string name, Color c, float metal, float smooth)[]
+        {
+            ("MSteel", new Color(0.45f, 0.44f, 0.42f), 0.9f, 0.6f),
+            ("MIron", new Color(0.1f, 0.1f, 0.11f), 0.75f, 0.45f),
+            ("MSoot", new Color(0.05f, 0.045f, 0.04f), 0.2f, 0.1f),
+            ("MRust", new Color(0.36f, 0.14f, 0.06f), 0.4f, 0.15f),
+            ("MWood", new Color(0.32f, 0.17f, 0.07f), 0f, 0.35f),
+            ("MWoodDark", new Color(0.16f, 0.08f, 0.04f), 0f, 0.3f),
+            ("MTape", new Color(0.62f, 0.56f, 0.45f), 0f, 0.05f),
+            ("MLeather", new Color(0.24f, 0.13f, 0.07f), 0f, 0.3f),
+            ("MRedPaint", new Color(0.55f, 0.09f, 0.06f), 0.2f, 0.45f),
+            ("MBrass", new Color(0.78f, 0.6f, 0.28f), 0.95f, 0.65f),
+            ("MRag", new Color(0.42f, 0.09f, 0.07f), 0f, 0.05f),
+            ("MGroove", new Color(0.03f, 0.03f, 0.03f), 0.5f, 0.4f),
+        };
+        var models = new Dictionary<string, GameObject>();
+        foreach (var f in files)
+        {
+            string path = $"{MeleeDir}/{f}.fbx";
+            if (Load(path) == null) continue;
+            SetupImportMats(path, defs, "Melee");
+            models[f] = Load(path);
+        }
+        GameObject M_(string n) => models.TryGetValue(n, out var g) ? g : null;
+
+        // rol -> elindeki alet
+        var roleTool = new Dictionary<PlayerRole, string>
+        {
+            { PlayerRole.Makinist, "Melee_Wrench" }, { PlayerRole.Atesci, "Melee_Shovel" }, { PlayerRole.Makasci, "Melee_Crowbar" },
+        };
+
+        foreach (var path in new[] { PlayerPath, BotPath })
+        {
+            var root = PrefabUtility.LoadPrefabContents(path);
+            try
+            {
+                var pc = root.GetComponent<PlayerController>();
+                if (pc != null)
+                {
+                    pc.shovelModel = M_("Melee_Shovel");
+                    pc.wrenchModel = M_("Melee_Wrench");
+                    pc.crowbarModel = M_("Melee_Crowbar");
+                    pc.bayonetModel = M_("Melee_Bayonet");
+                }
+                Ensure<MeleeVisualTP>(root);
+
+                var ca = root.GetComponent<CharacterAnimator>();
+                if (ca != null && ca.roleModels != null)
+                {
+                    foreach (var kv in roleTool)
+                    {
+                        int ri = (int)kv.Key;
+                        var holder = ri < ca.roleModels.Length ? ca.roleModels[ri] : null;
+                        var asset = M_(kv.Value);
+                        if (holder == null || asset == null) continue;
+                        var fist = FindBone(holder.transform, "Fist.R");
+                        if (fist == null || FindBone(fist, "Melee_TP") != null) continue;
+                        var end = FindBone(fist, "Fist.R_end");
+                        var lower = FindBone(holder.transform, "LowerArm.R");
+                        Vector3 dir = end != null ? end.position - fist.position
+                                    : lower != null ? fist.position - lower.position : root.transform.forward;
+                        if (dir.sqrMagnitude < 1e-6f) dir = root.transform.forward;
+                        var inst = (GameObject)PrefabUtility.InstantiatePrefab(asset);
+                        inst.name = "Melee_TP";
+                        inst.transform.SetParent(fist, false);
+                        inst.transform.position = fist.position;
+                        inst.transform.rotation = Quaternion.LookRotation(dir.normalized, Vector3.up);
+                        inst.transform.localScale = Vector3.one * (1f / Mathf.Max(0.0001f, fist.lossyScale.x));
+                        foreach (var c in inst.GetComponentsInChildren<Collider>(true)) Object.DestroyImmediate(c);
+                    }
+
+                    // Nişancı: elde bıçak olarak süngü (2 ile çıkar)
+                    var nisH = (int)PlayerRole.Nisanci < ca.roleModels.Length ? ca.roleModels[(int)PlayerRole.Nisanci] : null;
+                    var nisFist = nisH != null ? FindBone(nisH.transform, "Fist.R") : null;
+                    if (nisFist != null && M_("Melee_Bayonet") != null && FindBone(nisFist, "Knife_TP") == null)
+                    {
+                        var end = FindBone(nisFist, "Fist.R_end");
+                        var lower = FindBone(nisH.transform, "LowerArm.R");
+                        Vector3 dir = end != null ? end.position - nisFist.position
+                                    : lower != null ? nisFist.position - lower.position : root.transform.forward;
+                        if (dir.sqrMagnitude < 1e-6f) dir = root.transform.forward;
+                        var kn = (GameObject)PrefabUtility.InstantiatePrefab(M_("Melee_Bayonet"));
+                        kn.name = "Knife_TP";
+                        kn.transform.SetParent(nisFist, false);
+                        kn.transform.position = nisFist.position;
+                        kn.transform.rotation = Quaternion.LookRotation(dir.normalized, Vector3.up);
+                        kn.transform.localScale = Vector3.one * (1f / Mathf.Max(0.0001f, nisFist.lossyScale.x));
+                        foreach (var c in kn.GetComponentsInChildren<Collider>(true)) Object.DestroyImmediate(c);
+                        kn.SetActive(false);
+                    }
+
+                    // Nişancı: tüfeğin namlusundaki süngü (B ile takılınca görünür)
+                    var nis = (int)PlayerRole.Nisanci < ca.roleModels.Length ? ca.roleModels[(int)PlayerRole.Nisanci] : null;
+                    var rifleTp = nis != null ? FindBone(nis.transform, "Rifle_TP") : null;
+                    var bay = M_("Melee_Bayonet");
+                    if (rifleTp != null && bay != null && FindBone(rifleTp, "Bayonet_TP") == null)
+                    {
+                        var inst = (GameObject)PrefabUtility.InstantiatePrefab(bay);
+                        inst.name = "Bayonet_TP";
+                        inst.transform.SetParent(rifleTp, false);
+                        inst.transform.localPosition = PlayerController.BayonetMount;
+                        inst.transform.localRotation = Quaternion.identity;
+                        inst.transform.localScale = Vector3.one;
+                        foreach (var c in inst.GetComponentsInChildren<Collider>(true)) Object.DestroyImmediate(c);
+                        inst.SetActive(false);
+                    }
+                }
+                PrefabUtility.SaveAsPrefabAsset(root, path);
+            }
+            finally { PrefabUtility.UnloadPrefabContents(root); }
+        }
+    }
+
     static void UpgradeWeapons()
     {
         if (Load(RiflePath) == null) { Debug.LogWarning("BRAKEMAN: Rifle.fbx yok (Blender'da rifle.py çalıştır)."); return; }
@@ -2696,7 +2824,14 @@ public static class BrakemanSceneBuilder
         {
             var lever = root.GetComponentInChildren<TrainLever>(true);
             Transform loco = lever != null ? lever.transform.parent : root.transform.Find("Locomotive");
-            if (loco == null || loco.Find("Model_CabShell") != null) return;
+            if (loco == null) return;
+            var cabHave = loco.Find("Model_CabShell");
+            if (cabHave != null)
+            {
+                foreach (var r in cabHave.GetComponentsInChildren<Renderer>(true)) r.shadowCastingMode = ShadowCastingMode.TwoSided;
+                PrefabUtility.SaveAsPrefabAsset(root, TrainPath);
+                return;
+            }
 
             AddModel(shellAsset, loco, "Model_CabShell", Vector3.zero, Quaternion.identity, Vector3.one);
 
@@ -2754,6 +2889,37 @@ public static class BrakemanSceneBuilder
     // =====================================================================
     const string WagonDir = RootDir + "/Art/Models/Wagon";
 
+    /// <summary>
+    /// Ay ışığı vagonun içine sızmasın: yeni gövde ince (çatı 5 cm) ve gölge "normal bias"ı ince
+    /// parçaları küçültüp ışığı içeri kaçırıyordu — zeminde testere dişi gibi titreyen ışık lekeleri.
+    /// Eski kalın kutular (çatı, duvarlar, zemin) görünmez ama sadece GÖLGE düşürür; gövde iki yüzlü gölge verir.
+    /// </summary>
+    static void WagonShadowCasters(Transform wagon, Transform shell)
+    {
+        var names = new HashSet<string> { "Floor", "Roof", "WallLow", "WallHigh", "Pillar", "DoorTop", "EndL", "EndR", "EndTop" };
+        foreach (Transform c in wagon)
+        {
+            if (!names.Contains(c.name)) continue;
+            var r = c.GetComponent<Renderer>();
+            if (r == null) continue;
+            r.enabled = true;
+            r.shadowCastingMode = ShadowCastingMode.ShadowsOnly;
+        }
+        foreach (var r in shell.GetComponentsInChildren<Renderer>(true))
+            r.shadowCastingMode = ShadowCastingMode.TwoSided;
+    }
+
+    /// <summary>Parlayan malzemeyi yumuşat (bloom'da bembeyaz patlamasın).</summary>
+    static void TameGlow(string matPath, Color c, float strength)
+    {
+        var m = AssetDatabase.LoadAssetAtPath<Material>(matPath);
+        if (m == null) return;
+        m.SetColor("_BaseColor", c * 0.8f);
+        m.EnableKeyword("_EMISSION");
+        m.SetColor("_EmissionColor", c * strength);
+        EditorUtility.SetDirty(m);
+    }
+
     static void UpgradeWagonShell()
     {
         string shellPath = $"{WagonDir}/WagonShell.fbx", seatPath = $"{WagonDir}/WagonSeat.fbx";
@@ -2782,6 +2948,8 @@ public static class BrakemanSceneBuilder
         };
         SetupImportMats(shellPath, defs, "Wagon");
         if (Load(seatPath) != null) SetupImportMats(seatPath, defs, "Wagon");
+        // lamba camları: göz alan beyaz leke olmasın, sıcak ve loş parlasın
+        TameGlow($"{MatDir}/Props/Wagon_WagonGlow.mat", new Color(1f, 0.62f, 0.3f), 1.1f);
         var shell = Load(shellPath);
         var seatAsset = Load(seatPath);
 
@@ -2791,7 +2959,8 @@ public static class BrakemanSceneBuilder
             foreach (var w in root.GetComponentsInChildren<Wagon>(true))
             {
                 var t = w.transform;
-                if (t.Find("Model_WagonShell") != null) continue;
+                var have = t.Find("Model_WagonShell");
+                if (have != null) { WagonShadowCasters(t, have); continue; }
 
                 var m = AddModel(shell, t, "Model_WagonShell", Vector3.zero, Quaternion.identity, Vector3.one);
 
@@ -2811,6 +2980,8 @@ public static class BrakemanSceneBuilder
                 // eski kutular: görüntü kapanır, çarpışma kalır
                 HideRenderers(t, "Floor", "Roof", "WallLow", "WallHigh", "Pillar", "DoorTop", "EndL", "EndR", "EndTop", "Bench", "Bulb", "Stripe");
 
+                WagonShadowCasters(t, m.transform);
+
                 // yolcu sıraları: her bankın yerine (sırt duvara, yüz koridora)
                 var benches = new List<Transform>();
                 foreach (Transform c in t) if (c.name == "Bench") benches.Add(c);
@@ -2829,6 +3000,102 @@ public static class BrakemanSceneBuilder
                     l.name = "LampLight";
                 }
             }
+            PrefabUtility.SaveAsPrefabAsset(root, TrainPath);
+        }
+        finally { PrefabUtility.UnloadPrefabContents(root); }
+    }
+
+    // =====================================================================
+    // TRENİN DIŞI (Blender: exterior.py): çatı merdivenleri, vagon arası geçitler,
+    // son vagonun arka balkonu, çatıdaki mermi sandığı. Eski kutuların görüntüsü kapanır,
+    // çarpışma/etkileşim aynen kalır. Bir kez eklenir; elle ayarın korunur.
+    // =====================================================================
+    const string ExteriorDir = RootDir + "/Art/Models/Exterior";
+
+    static void UpgradeExterior()
+    {
+        string[] files = { "Ext_Ladder", "Ext_Coupling", "Ext_RearPlatform", "Ext_AmmoCrate", "Ext_DoorStep" };
+        if (Load($"{ExteriorDir}/Ext_Ladder.fbx") == null) { Debug.LogWarning("BRAKEMAN: dış detay modelleri yok (Blender'da exterior.py çalıştır)."); return; }
+        var defs = new (string name, Color c, float metal, float smooth)[]
+        {
+            ("XIron", new Color(0.1f, 0.1f, 0.11f), 0.75f, 0.45f),
+            ("XSteel", new Color(0.42f, 0.41f, 0.4f), 0.9f, 0.55f),
+            ("XTread", new Color(0.24f, 0.24f, 0.25f), 0.85f, 0.5f),
+            ("XRust", new Color(0.36f, 0.14f, 0.06f), 0.4f, 0.15f),
+            ("XBrass", new Color(0.78f, 0.6f, 0.28f), 0.95f, 0.65f),
+            ("XPaint", new Color(0.1f, 0.2f, 0.16f), 0.25f, 0.5f),
+            ("XRed", new Color(0.55f, 0.09f, 0.06f), 0.2f, 0.45f),
+            ("XHose", new Color(0.06f, 0.06f, 0.06f), 0f, 0.3f),
+            ("XWood", new Color(0.32f, 0.18f, 0.08f), 0f, 0.35f),
+            ("XOlive", new Color(0.19f, 0.22f, 0.11f), 0f, 0.25f),
+            ("XStencil", new Color(0.7f, 0.58f, 0.18f), 0f, 0.2f),
+            ("XRope", new Color(0.55f, 0.45f, 0.28f), 0f, 0.05f),
+            ("XCanvas", new Color(0.3f, 0.28f, 0.2f), 0f, 0.05f),
+            ("XTailGlow", new Color(1f, 0.12f, 0.05f), 0f, 0.6f),
+            ("XLampGlow", new Color(1f, 0.6f, 0.28f), 0f, 0.6f),
+            ("XWhite", new Color(0.78f, 0.75f, 0.68f), 0f, 0.3f),
+            ("XLead", new Color(0.4f, 0.4f, 0.42f), 0.6f, 0.5f),
+            ("XStrap", new Color(0.18f, 0.12f, 0.06f), 0f, 0.3f),
+        };
+        var A = new Dictionary<string, GameObject>();
+        foreach (var f in files)
+        {
+            string path = $"{ExteriorDir}/{f}.fbx";
+            if (Load(path) == null) continue;
+            SetupImportMats(path, defs, "Ext");
+            A[f] = Load(path);
+        }
+        TameGlow($"{MatDir}/Props/Ext_XTailGlow.mat", new Color(1f, 0.12f, 0.05f), 1.6f);
+
+        var root = PrefabUtility.LoadPrefabContents(TrainPath);
+        try
+        {
+            // merdivenler (vagonların arka duvarında)
+            if (A.TryGetValue("Ext_Ladder", out var lad))
+                foreach (var l in root.GetComponentsInChildren<Ladder>(true))
+                {
+                    if (l.transform.Find("Model_Ladder") != null) continue;
+                    AddModel(lad, l.transform, "Model_Ladder", Vector3.zero, Quaternion.identity, Vector3.one);
+                    HideRenderers(l.transform, "Rail", "Rung");
+                }
+
+            foreach (Transform c in root.transform)
+            {
+                // vagon arası geçitler (makas kolu olan ilk geçit dahil; kol yerinde kalır)
+                if (c.name.StartsWith("Coupling") && A.TryGetValue("Ext_Coupling", out var cp) && c.Find("Model_Coupling") == null)
+                {
+                    AddModel(cp, c, "Model_Coupling", Vector3.zero, Quaternion.identity, Vector3.one);
+                    HideRenderers(c, "Plate", "Railing", "Coupler");
+                }
+                // son vagonun arka balkonu
+                if (c.name.StartsWith("RearPlatform") && A.TryGetValue("Ext_RearPlatform", out var rp) && c.Find("Model_RearPlatform") == null)
+                {
+                    AddModel(rp, c, "Model_RearPlatform", Vector3.zero, Quaternion.identity, Vector3.one);
+                    HideRenderers(c, "Plate", "Railing", "RailingBack", "TailLight");
+                }
+            }
+
+            // yan kapı basamakları (iki yan; kutular çarpışma için kalır)
+            if (A.TryGetValue("Ext_DoorStep", out var ds))
+                foreach (var w in root.GetComponentsInChildren<Wagon>(true))
+                {
+                    if (w.transform.Find("DoorStep") == null || w.transform.Find("Model_DoorStep") != null) continue;
+                    AddModel(ds, w.transform, "Model_DoorStep", Vector3.zero, Quaternion.identity, Vector3.one);
+                    AddModel(ds, w.transform, "Model_DoorStep", Vector3.zero, Quaternion.Euler(0f, 180f, 0f), Vector3.one);
+                    HideRenderers(w.transform, "DoorStep");
+                }
+
+            // çatıdaki mermi sandığı: sandık kutusu (etkileşim + çarpışma) kalır, görüntü modelden
+            if (A.TryGetValue("Ext_AmmoCrate", out var ac))
+                foreach (var crate in root.GetComponentsInChildren<AmmoCrate>(true))
+                {
+                    var wagon = crate.transform.parent;
+                    if (wagon == null || wagon.Find("Model_AmmoCrate") != null) continue;
+                    AddModel(ac, wagon, "Model_AmmoCrate", crate.transform.localPosition, crate.transform.localRotation, Vector3.one);
+                    HideRenderer(crate.transform);
+                    HideRenderer(crate.transform.Find("Lid"));
+                }
+
             PrefabUtility.SaveAsPrefabAsset(root, TrainPath);
         }
         finally { PrefabUtility.UnloadPrefabContents(root); }
@@ -3253,17 +3520,48 @@ public static class BrakemanSceneBuilder
     // ---------------------------------------------------------------------
     // RAY PARÇASI (kayan dünya)
     // ---------------------------------------------------------------------
+    static GameObject trackTileCache;
+    static bool trackTileChecked;
+
+    /// <summary>40 m'lik Blender ray parçası (balast, traversler, raylar). Yoksa eski kutular kullanılır.</summary>
+    static GameObject TrackTileModel()
+    {
+        if (trackTileChecked) return trackTileCache;
+        trackTileChecked = true;
+        string path = $"{ExteriorDir}/Ext_TrackTile.fbx";
+        if (Load(path) == null) return null;
+        SetupImportMats(path, new (string name, Color c, float metal, float smooth)[]
+        {
+            ("XBallast", new Color(0.17f, 0.165f, 0.155f), 0f, 0.05f),
+            ("XStone", new Color(0.28f, 0.27f, 0.25f), 0f, 0.1f),
+            ("XSleeper", new Color(0.2f, 0.13f, 0.08f), 0f, 0.1f),
+            ("XSleeperDark", new Color(0.1f, 0.07f, 0.05f), 0f, 0.1f),
+            ("XRailBody", new Color(0.3f, 0.17f, 0.09f), 0.5f, 0.2f),
+            ("XRailTop", new Color(0.6f, 0.6f, 0.62f), 0.95f, 0.75f),
+            ("XIron", new Color(0.1f, 0.1f, 0.11f), 0.75f, 0.45f),
+            ("XSteel", new Color(0.42f, 0.41f, 0.4f), 0.9f, 0.55f),
+        }, "Ext");
+        trackTileCache = Load(path);
+        return trackTileCache;
+    }
+
     static Transform BuildTile(Transform parent, int i, float L)
     {
         var tile = new GameObject("Tile_" + i).transform;
         tile.SetParent(parent, false);
         tile.localPosition = new Vector3(0f, 0f, i * L);
 
-        Box("Ballast", tile, new Vector3(0f, 0.1f, 0f), new Vector3(3.4f, 0.2f, L), M["Ballast"], false);
-        foreach (float s in new[] { -1f, 1f })
-            Box("Rail", tile, new Vector3(s * 0.72f, 0.275f, 0f), new Vector3(0.08f, 0.15f, L), M["Rail"], false);
-        for (int k = 0; k < (int)L; k++)
-            Box("Sleeper", tile, new Vector3(0f, 0.22f, -L / 2f + 0.5f + k), new Vector3(2.4f, 0.08f, 0.25f), M["Sleeper"], false);
+        var trackModel = Mathf.Approximately(L, 40f) ? TrackTileModel() : null;
+        if (trackModel != null)
+            AddModel(trackModel, tile, "Model_Track", Vector3.zero, Quaternion.identity, Vector3.one); // Blender: exterior.py
+        else
+        {
+            Box("Ballast", tile, new Vector3(0f, 0.1f, 0f), new Vector3(3.4f, 0.2f, L), M["Ballast"], false);
+            foreach (float s in new[] { -1f, 1f })
+                Box("Rail", tile, new Vector3(s * 0.72f, 0.275f, 0f), new Vector3(0.08f, 0.15f, L), M["Rail"], false);
+            for (int k = 0; k < (int)L; k++)
+                Box("Sleeper", tile, new Vector3(0f, 0.22f, -L / 2f + 0.5f + k), new Vector3(2.4f, 0.08f, 0.25f), M["Sleeper"], false);
+        }
 
         var rng = new System.Random(1234 + i * 31);
 

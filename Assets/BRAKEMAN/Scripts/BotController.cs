@@ -159,6 +159,10 @@ public class BotController : NetworkBehaviour
         var lootSt = LootAssign.CurrentLootStation; // yağma yerleşiminde gezebilir
         if (lootSt != null && me.y > 0.8f && me.x > -3f && me.x < 22f && Mathf.Abs(me.z - lootSt.transform.position.z) < 56f)
             onPlatform = true;
+        // Rayda enkaz varken temizlemeye inen bot yerde (trenin önünde / yanında) durabilir
+        var evBlock = EventDirector.Instance;
+        if (evBlock != null && evBlock.IsBlocked && tb != null && Mathf.Abs(me.x) < 6f && lz > tb.rearZ - 10f && lz < tb.frontZ + 45f)
+            onPlatform = true;
         if (tb != null && !onPlatform && (me.y < 0.6f || Mathf.Abs(me.x) > 2.5f || lz < tb.rearZ - 3f || lz > tb.frontZ + 3f))
         {
             TrainPosts.Get(Role.Value, out var back, out _);
@@ -452,7 +456,7 @@ public class BotController : NetworkBehaviour
         if (td != null && td.CanRepair)
         {
             if (repairingWagon < 0 || !td.IsAlive(repairingWagon) || td.HpOf(repairingWagon) >= TrainDamage.MaxHp)
-                repairingWagon = td.MostDamaged(75f);
+                repairingWagon = td.MostDamaged(90f);
 
             var panel = repairingWagon >= 0 ? RepairPanel.ForWagon(repairingWagon) : null;
             if (panel != null)
@@ -804,7 +808,7 @@ public class BotController : NetworkBehaviour
         if (flat.sqrMagnitude > 0.01f) FaceRotation(Quaternion.LookRotation(flat), dt);
         if (cooldown <= 0f && flat.magnitude < 3.2f)
         {
-            giant.TakeDamage(Armory.Instance != null ? Armory.Instance.meleeDamage : 8f); // pencereden levye
+            giant.TakeDamage(MeleeStats.Of(MeleeStats.ForRole(Role.Value)).damage); // pencereden rolün aleti
             PunchCount.Value++;
             cooldown = 0.6f;
         }

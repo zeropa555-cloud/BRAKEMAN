@@ -29,6 +29,8 @@ public class PlayerController : NetworkBehaviour
     [Tooltip("Birinci şahıs tüfeğin kameraya göre yeri / dönüşü (elle ayarlanabilir).")]
     public Vector3 rifleViewPos = new Vector3(0.16f, -0.16f, 0.3f);
     public Vector3 rifleViewEuler = new Vector3(0f, -2f, 0f);
+    [Tooltip("Yakın dövüş aletleri (Art/Models/Weapons/Melee_*). Builder doldurur.")]
+    public GameObject shovelModel, wrenchModel, crowbarModel, bayonetModel;
     public AudioListener audioListener;
     public Light flashlight;
     public Renderer[] bodyRenderers;
@@ -89,6 +91,15 @@ public class PlayerController : NetworkBehaviour
         NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
     /// <summary>Animasyon için: her atışta artar.</summary>
     public readonly NetworkVariable<int> ShootCount = new NetworkVariable<int>(0,
+        NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
+    /// <summary>X: aleti kılıfına koydu (yumrukla vurur).</summary>
+    public readonly NetworkVariable<bool> Holstered = new NetworkVariable<bool>(false,
+        NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
+    /// <summary>Nişancı: elindeki silah (1 tüfek, 2 bıçak/süngü).</summary>
+    public readonly NetworkVariable<bool> KnifeOut = new NetworkVariable<bool>(false,
+        NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
+    /// <summary>Nişancı: süngü tüfeğe takılı (B).</summary>
+    public readonly NetworkVariable<bool> BayonetOn = new NetworkVariable<bool>(false,
         NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
     /// <summary>Güvenli bölgede "hazırım" (H). Bot Makinist herkes hazır olunca kalkar.</summary>
     public readonly NetworkVariable<bool> IsReady = new NetworkVariable<bool>(false,
@@ -194,7 +205,34 @@ public class PlayerController : NetworkBehaviour
         Interact(blocked);
         Flashlight(blocked);
         Gunner(blocked);
+        MeleeUpdate(blocked);
+        UpdateStamina();
         CheckLeftBehind();
+    }
+
+    // ---------------- Yakındaki karakterin içinden bakma ----------------
+    // Oyuncu/botlar birbirinin içinden geçebiliyor (dar koridorda takılmasın diye); kamera birinin
+    // kafasının içine girince ekran turuncu üçgenlerle doluyordu. Kameraya çok yakın karakter gizlenir.
+    readonly Dictionary<CharacterController, Renderer[]> nearRends = new Dictionary<CharacterController, Renderer[]>();
+    readonly HashSet<CharacterController> hiddenNear = new HashSet<CharacterController>();
+
+    void LateUpdate()
+    {
+        if (!IsSpawned || !IsOwner || playerCamera == null) return;
+        Vector3 cam = playerCamera.transform.position;
+        foreach (var other in CharacterCollision.All)
+        {
+            if (other == null || other == cc) continue;
+            Vector3 o = other.transform.position;
+            Vector2 flat = new Vector2(cam.x - o.x, cam.z - o.z);
+            bool inside = flat.magnitude < other.radius + 0.32f && cam.y > o.y - 0.2f && cam.y < o.y + other.height + 0.5f;
+            bool was = hiddenNear.Contains(other);
+            if (inside == was) continue;
+            if (!nearRends.TryGetValue(other, out var rs) || rs == null)
+                nearRends[other] = rs = other.GetComponentsInChildren<Renderer>(true);
+            foreach (var r in rs) if (r != null) r.forceRenderingOff = inside;
+            if (inside) hiddenNear.Add(other); else hiddenNear.Remove(other);
+        }
     }
 
     // ---------------- Bakış ----------------
@@ -223,10 +261,11 @@ public class PlayerController : NetworkBehaviour
             if (kb.sKey.isPressed) input.y -= 1f;
             if (kb.dKey.isPressed) input.x += 1f;
             if (kb.aKey.isPressed) input.x -= 1f;
-            sprint = kb.leftShiftKey.isPressed;
+            sprint = kb.leftShiftKey.isPressed && !exhausted && stamina > 1f;
             jump = kb.spaceKey.wasPressedThisFrame;
         }
         input = Vector2.ClampMagnitude(input, 1f);
+        sprinting = sprint && input.sqrMagnitude > 0.01f;
 
         float speed = sprint ? sprintSpeed : walkSpeed;
         Vector3 move = (transform.right * input.x + transform.forward * input.y) * speed;
@@ -509,11 +548,12 @@ public class PlayerController : NetworkBehaviour
     {
         bool isGunner = RoleManager.IsPlaying && RoleManager.LocalRole == PlayerRole.Nisanci;
         if (isGunner && gunVisual == null) CreateGunVisual();
-        if (gunVisual != null && gunVisual.activeSelf != isGunner) gunVisual.SetActive(isGunner);
+        bool rifleOut = isGunner && !KnifeOut.Value;
+        if (gunVisual != null && gunVisual.activeSelf != rifleOut) gunVisual.SetActive(rifleOut);
 
         // Dürbün: sağ tık basılıyken yakınlaş (sadece Dürbün geliştirmesi varsa)
         var mouseZ = Mouse.current;
-        bool wantZoom = isGunner && !blocked && !IsDead.Value && Supplies.Has(UpgradeType.Durbun)
+        bool wantZoom = rifleOut && !blocked && !IsDead.Value && Supplies.Has(UpgradeType.Durbun)
                         && mouseZ != null && mouseZ.rightButton.isPressed;
         zoomT = Mathf.MoveTowards(zoomT, wantZoom ? 1f : 0f, Time.deltaTime * 6f);
         Zooming = zoomT > 0.001f;
@@ -548,19 +588,7 @@ public class PlayerController : NetworkBehaviour
         var mouse = Mouse.current;
         var kb = Keyboard.current;
 
-        if (!isGunner)
-        {
-            // Herkes: yakın dövüş (kürek / levye)
-            if (mouse != null && mouse.leftButton.wasPressedThisFrame)
-            {
-                var ct = playerCamera.transform;
-                a.MeleeRpc(TrainBody.ToLocal(ct.position), ct.forward);
-                PunchCount.Value++;
-                pitch = Mathf.Clamp(pitch + 2f, -85f, 85f);
-                if (cameraRoot != null) cameraRoot.localEulerAngles = new Vector3(pitch, 0f, 0f);
-            }
-            return;
-        }
+        if (!isGunner || KnifeOut.Value) return; // yakın dövüş / bıçak: MeleeUpdate
 
         if (kb != null && kb.gKey.wasPressedThisFrame && a.Flares.Value > 0)
         {
@@ -580,6 +608,208 @@ public class PlayerController : NetworkBehaviour
         }
         if (kb != null && kb.rKey.wasPressedThisFrame) a.ReloadRpc();
     }
+
+    // ---------------- Dayanıklılık (stamina) + yakın dövüş ----------------
+    float stamina = -1f, staminaRegenAt, nextSwing, swingT = 1f, swingDur = 0.3f, swingPower = 1f, bayonetBusy;
+    bool exhausted, sprinting;
+    MeleeKind swingKind;
+    GameObject meleeView, knifeView, gunBayonet;
+    MeleeKind meleeViewKind = (MeleeKind)255;
+
+    public float StaminaMax => MeleeStats.MaxStamina(RoleManager.IsPlaying ? RoleManager.LocalRole : PlayerRole.None);
+    public float Stamina01 => stamina < 0f ? 1f : Mathf.Clamp01(stamina / StaminaMax);
+    public bool Exhausted => exhausted;
+    public MeleeKind CurrentMelee { get; private set; }
+    /// <summary>Ekranda gösterilecek alet adı + tuşu.</summary>
+    public string MeleeLabel
+    {
+        get
+        {
+            bool g = RoleManager.IsPlaying && RoleManager.LocalRole == PlayerRole.Nisanci;
+            if (!g) return MeleeStats.Of(CurrentMelee).name + "  ·  SOL TIK";
+            if (KnifeOut.Value) return "Bıçak (süngü)  ·  SOL TIK  ·  1 tüfek";
+            return (BayonetOn.Value ? "Tüfekte süngü  ·  V" : "Dipçik  ·  V  ·  B süngü tak") + "  ·  2 bıçak";
+        }
+    }
+
+    void UpdateStamina()
+    {
+        float max = StaminaMax, dt = Time.deltaTime;
+        if (stamina < 0f) stamina = max;
+        stamina = Mathf.Min(stamina, max);
+        if (sprinting)
+        {
+            stamina -= 14f * dt;
+            staminaRegenAt = Time.time + 0.6f;
+            if (stamina <= 0f) { stamina = 0f; exhausted = true; }
+        }
+        else if (Time.time >= staminaRegenAt)
+            stamina = Mathf.Min(max, stamina + (exhausted ? 15f : 24f) * dt);
+        if (exhausted && stamina >= max * 0.3f) exhausted = false;
+    }
+
+    void MeleeUpdate(bool blocked)
+    {
+        var role = RoleManager.IsPlaying ? RoleManager.LocalRole : PlayerRole.None;
+        bool gunner = role == PlayerRole.Nisanci;
+        var kb = Keyboard.current;
+        var mouse = Mouse.current;
+
+        if (!blocked && kb != null && RoleManager.IsPlaying)
+        {
+            if (!gunner && kb.xKey.wasPressedThisFrame)
+            {
+                Holstered.Value = !Holstered.Value;
+                ShowNotice(Holstered.Value ? "Aleti kılıfına koydun — yumrukla vurursun (X)" : MeleeStats.Of(MeleeStats.ForRole(role)).name + " elinde (X)", 1.8f);
+            }
+            if (gunner && kb.digit1Key.wasPressedThisFrame && KnifeOut.Value) KnifeOut.Value = false;
+            if (gunner && kb.digit2Key.wasPressedThisFrame && !KnifeOut.Value)
+            {
+                KnifeOut.Value = true;
+                if (BayonetOn.Value) { BayonetOn.Value = false; ShowNotice("Süngüyü tüfekten söktün — bıçak elinde (sol tık)", 1.8f); }
+            }
+            if (gunner && kb.bKey.wasPressedThisFrame && Time.time > bayonetBusy)
+            {
+                BayonetOn.Value = !BayonetOn.Value;
+                if (BayonetOn.Value) KnifeOut.Value = false;   // süngü tek: takınca elden gider
+                bayonetBusy = Time.time + 0.8f;
+                ShowNotice(BayonetOn.Value ? "Süngü tüfeğe takıldı — V ile dürt" : "Süngü çıkarıldı — 2 ile bıçak olarak kullan", 1.8f);
+            }
+        }
+
+        MeleeKind kind = gunner ? (KnifeOut.Value ? MeleeKind.Sungu : BayonetOn.Value ? MeleeKind.SunguTufek : MeleeKind.Yumruk)
+                       : (Holstered.Value || CarryingCoal.Value) ? MeleeKind.Yumruk : MeleeStats.ForRole(role);
+        CurrentMelee = kind;
+        UpdateMeleeView(kind, gunner);
+
+        if (blocked || playerCamera == null || IsDead.Value || !RoleManager.IsPlaying) return;
+        var a = Armory.Instance;
+        if (a == null) return;
+        // Nişancı: tüfek elindeyken V (süngü takılıysa dürt, değilse dipçik); bıçak elindeyken sol tık
+        bool attack = gunner && !KnifeOut.Value ? kb != null && kb.vKey.wasPressedThisFrame
+                                                : mouse != null && mouse.leftButton.wasPressedThisFrame;
+        if (!attack || Time.time < nextSwing) return;
+
+        var st = MeleeStats.Of(kind);
+        float power = MeleeStats.Power(stamina, StaminaMax, st.staminaCost);
+        stamina = Mathf.Max(0f, stamina - st.staminaCost);
+        staminaRegenAt = Time.time + 0.9f;
+        if (stamina <= 0.01f) exhausted = true;
+        nextSwing = Time.time + st.cooldown * (power < 0.99f ? 1.4f : 1f);   // yorgunken yavaş
+
+        var ct = playerCamera.transform;
+        a.MeleeRpc(TrainBody.ToLocal(ct.position), ct.forward, (byte)kind, power);
+        PunchCount.Value++;
+        swingT = 0f;
+        swingKind = kind;
+        swingPower = power;
+        swingDur = Mathf.Clamp(st.cooldown * 0.55f, 0.22f, 0.5f) / Mathf.Lerp(0.75f, 1f, power);
+        float kick = (kind == MeleeKind.Anahtar || kind == MeleeKind.Kurek ? 3f : 1.8f) * power;
+        pitch = Mathf.Clamp(pitch + kick, -85f, 85f);
+        if (cameraRoot != null) cameraRoot.localEulerAngles = new Vector3(pitch, 0f, 0f);
+    }
+
+    GameObject MeleeModelFor(MeleeKind k)
+    {
+        switch (k)
+        {
+            case MeleeKind.Kurek: return shovelModel;
+            case MeleeKind.Anahtar: return wrenchModel;
+            case MeleeKind.Levye: return crowbarModel;
+            default: return null;
+        }
+    }
+
+    GameObject ViewInstance(GameObject model, string name)
+    {
+        var g = Instantiate(model, playerCamera.transform, false);
+        g.name = name;
+        foreach (var c in g.GetComponentsInChildren<Collider>(true)) Destroy(c);
+        foreach (var r in g.GetComponentsInChildren<Renderer>(true)) r.shadowCastingMode = ShadowCastingMode.Off;
+        if (playerCamera.nearClipPlane > 0.03f) playerCamera.nearClipPlane = 0.03f;
+        return g;
+    }
+
+    /// <summary>Savuruş eğrisi: geri çek (eksi), vur (1), dön (0).</summary>
+    static float SwingCurve(float t)
+    {
+        if (t >= 1f) return 0f;
+        if (t < 0.25f) return -0.35f * (t / 0.25f);
+        if (t < 0.5f) { float u = (t - 0.25f) / 0.25f; return Mathf.Lerp(-0.35f, 1f, u * u * (3f - 2f * u)); }
+        float v = (t - 0.5f) / 0.5f; return Mathf.Lerp(1f, 0f, v * v * (3f - 2f * v));
+    }
+
+    void UpdateMeleeView(MeleeKind kind, bool gunner)
+    {
+        if (playerCamera == null) return;
+        swingT = Mathf.Min(1f, swingT + Time.deltaTime / Mathf.Max(0.05f, swingDur));
+        float s = SwingCurve(swingT);
+
+        // --- elde alet (Nişancı olmayanlar) ---
+        var model = gunner ? null : MeleeModelFor(kind);
+        if (meleeViewKind != kind || (meleeView == null) != (model == null))
+        {
+            if (meleeView != null) Destroy(meleeView);
+            meleeView = model != null ? ViewInstance(model, "Melee_View") : null;
+            meleeViewKind = kind;
+        }
+        if (meleeView != null)
+        {
+            bool show = !IsDead.Value && RoleManager.IsPlaying;
+            if (meleeView.activeSelf != show) meleeView.SetActive(show);
+            Vector3 p0, p1, e0, e1;
+            switch (kind)
+            {
+                case MeleeKind.Kurek:   p0 = new Vector3(0.30f, -0.40f, 0.42f); e0 = new Vector3(-38f, -18f, -12f); p1 = new Vector3(0.05f, -0.30f, 0.6f);  e1 = new Vector3(35f, 30f, -55f); break;
+                case MeleeKind.Anahtar: p0 = new Vector3(0.26f, -0.30f, 0.42f); e0 = new Vector3(-62f, -12f, 0f);   p1 = new Vector3(0.12f, -0.26f, 0.55f); e1 = new Vector3(30f, 8f, 0f);     break;
+                default:                p0 = new Vector3(0.24f, -0.32f, 0.36f); e0 = new Vector3(-12f, -6f, 0f);    p1 = new Vector3(0.10f, -0.22f, 0.75f); e1 = new Vector3(2f, 2f, 0f);      break; // levye: dürt
+            }
+            float speed = cc != null ? new Vector2(cc.velocity.x, cc.velocity.z - (lastGroundWasTrain ? TrainController.CurrentSpeed : 0f)).magnitude : 0f;
+            Vector3 bob = new Vector3(Mathf.Sin(Time.time * 7f) * 0.01f, Mathf.Abs(Mathf.Cos(Time.time * 7f)) * 0.012f, 0f) * Mathf.Clamp01(speed / 5f);
+            meleeView.transform.localPosition = Vector3.LerpUnclamped(p0, p1, s) + bob;
+            meleeView.transform.localRotation = Quaternion.SlerpUnclamped(Quaternion.Euler(e0), Quaternion.Euler(e1), s);
+        }
+
+        // --- Nişancı: tüfekteki süngü + elde süngü ---
+        if (gunner && gunVisual != null && bayonetModel != null)
+        {
+            if (gunBayonet == null)
+            {
+                gunBayonet = Instantiate(bayonetModel, gunVisual.transform, false);
+                gunBayonet.name = "Bayonet_View";
+                gunBayonet.transform.localPosition = BayonetMount;
+                foreach (var c in gunBayonet.GetComponentsInChildren<Collider>(true)) Destroy(c);
+                foreach (var r in gunBayonet.GetComponentsInChildren<Renderer>(true)) r.shadowCastingMode = ShadowCastingMode.Off;
+            }
+            if (gunBayonet.activeSelf != BayonetOn.Value) gunBayonet.SetActive(BayonetOn.Value);
+            if (knifeView == null) { knifeView = ViewInstance(bayonetModel, "Knife_View"); knifeView.SetActive(false); }
+
+            // bıçak elde (2): sağ altta tutulur, sol tıkla ileri saplar
+            bool knife = KnifeOut.Value && !IsDead.Value && RoleManager.IsPlaying;
+            if (knifeView.activeSelf != knife) knifeView.SetActive(knife);
+            if (knife)
+            {
+                float spd = cc != null ? new Vector2(cc.velocity.x, cc.velocity.z - (lastGroundWasTrain ? TrainController.CurrentSpeed : 0f)).magnitude : 0f;
+                Vector3 kb2 = new Vector3(Mathf.Sin(Time.time * 7f) * 0.008f, Mathf.Abs(Mathf.Cos(Time.time * 7f)) * 0.01f, 0f) * Mathf.Clamp01(spd / 5f);
+                knifeView.transform.localPosition = Vector3.LerpUnclamped(new Vector3(0.19f, -0.21f, 0.34f), new Vector3(0.07f, -0.14f, 0.62f), s) + kb2;
+                knifeView.transform.localRotation = Quaternion.SlerpUnclamped(Quaternion.Euler(-12f, -14f, -8f), Quaternion.Euler(4f, 6f, -25f), s);
+            }
+            else if (swingT < 1f && (swingKind == MeleeKind.SunguTufek || swingKind == MeleeKind.Yumruk))
+            {
+                // tüfekle: süngü takılıysa ileri dürt, değilse dipçikle yana vur
+                if (swingKind == MeleeKind.SunguTufek) gunVisual.transform.localPosition += new Vector3(-0.03f, 0.02f, 0.24f) * s;
+                else
+                {
+                    gunVisual.transform.localPosition += new Vector3(-0.12f, 0.04f, 0.08f) * s;
+                    gunVisual.transform.localRotation *= Quaternion.Euler(0f, -35f * s, 20f * s);
+                }
+            }
+        }
+        else if (knifeView != null && knifeView.activeSelf) knifeView.SetActive(false);
+    }
+
+    /// <summary>Süngünün tüfekteki yeri (Rifle modelinde namlu ağzının altı).</summary>
+    public static readonly Vector3 BayonetMount = new Vector3(0f, 0.021f, 0.718f);
 
     void CreateGunVisual()
     {

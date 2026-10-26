@@ -210,6 +210,15 @@ public class CreatureController : NetworkBehaviour
                 : new Vector3(side * 1.68f, 2.2f, wagonZ + attachZOffset);
         Vector3 insidePoint = new Vector3(side * 0.25f, 1.2f, wagonZ + Mathf.Clamp(attachZOffset, -4.3f, 4.3f));
 
+        // sersemken: tutunuyorsa/içerideyse yerinde kalır ama zarar vermez, koşuyorsa durur
+        if (stunTimer > 0f)
+        {
+            stunTimer -= dt;
+            if (state == State.Attached) transform.position = attachPoint;
+            else if (state == State.Inside) transform.position = insidePoint;
+            if (state == State.Approach || state == State.Attached || state == State.Inside) return;
+        }
+
         switch (state)
         {
             case State.Approach:
@@ -283,6 +292,25 @@ public class CreatureController : NetworkBehaviour
                 break;
             }
         }
+    }
+
+    float stunTimer;
+
+    /// <summary>Sersemlet: bir süre vagona zarar veremez, camı kıramaz.</summary>
+    public void Stun(float seconds)
+    {
+        if (!IsServer || state == State.Dying) return;
+        stunTimer = Mathf.Max(stunTimer, seconds);
+    }
+
+    /// <summary>Vagona tutunan yaratığı söküp yere atar (dev olan sökülmez, içeridekini etkilemez).</summary>
+    public void KnockOff()
+    {
+        if (!IsServer || IsGiant.Value || state != State.Attached) return;
+        state = State.Approach;
+        IsAttached.Value = false;
+        transform.position = new Vector3(side * 3.6f, 0f, transform.position.z - 1.5f);
+        stunTimer = Mathf.Max(stunTimer, 0.8f);
     }
 
     public void TakeDamage(float amount)

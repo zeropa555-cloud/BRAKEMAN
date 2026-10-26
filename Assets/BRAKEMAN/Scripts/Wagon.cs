@@ -41,6 +41,7 @@ public class Wagon : MonoBehaviour
     readonly List<Transform> extras = new List<Transform>();   // önündeki bağlantı / arka platform
     readonly List<Vector3> extrasBase = new List<Vector3>();
     Light[] lights;
+    bool[] lightOn, rendOn, colOn;
     Renderer[] renderers;
     Collider[] colliders;
     readonly List<GameObject> passengers = new List<GameObject>();
@@ -84,6 +85,12 @@ public class Wagon : MonoBehaviour
         lights = lightList.ToArray();
         renderers = rendList.ToArray();
         colliders = colList.ToArray();
+        // Başlangıçtaki açık/kapalı durumları: Blender gövdesi gelince eski kutuların görüntüsü kapatıldı,
+        // bazı çarpışmalar da kapalı. Sıfırlarken hepsini "açık" yapmak eski kutuları geri getiriyordu
+        // (yeni modelle üst üste binip titreyen yüzeyler, sıraların içinde tahta kutu...).
+        lightOn = System.Array.ConvertAll(lights, l => l != null && l.enabled);
+        rendOn = System.Array.ConvertAll(renderers, r => r != null && r.enabled);
+        colOn = System.Array.ConvertAll(colliders, c => c != null && c.enabled);
 
         foreach (Transform c in transform)
             if (c.name.StartsWith("Passenger")) passengers.Add(c.gameObject);
@@ -152,9 +159,9 @@ public class Wagon : MonoBehaviour
         attached = true;
         transform.localPosition = basePos;
         for (int i = 0; i < extras.Count; i++) extras[i].localPosition = extrasBase[i];
-        if (lights != null) foreach (var l in lights) if (l != null) l.enabled = true;
-        if (renderers != null) foreach (var r in renderers) if (r != null) r.enabled = true;
-        if (colliders != null) foreach (var c in colliders) if (c != null) c.enabled = true;
+        if (lights != null) for (int i = 0; i < lights.Length; i++) if (lights[i] != null) lights[i].enabled = lightOn[i];
+        if (renderers != null) for (int i = 0; i < renderers.Length; i++) if (renderers[i] != null) renderers[i].enabled = rendOn[i];
+        if (colliders != null) for (int i = 0; i < colliders.Length; i++) if (colliders[i] != null) colliders[i].enabled = colOn[i];
         foreach (var p in passengers) if (p != null) p.SetActive(true);
     }
 }

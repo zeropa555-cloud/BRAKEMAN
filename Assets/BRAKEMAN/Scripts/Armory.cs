@@ -160,24 +160,61 @@ public class Armory : NetworkBehaviour
         return true;
     }
 
-    /// <summary>Yakın dövüş (kürek/levye) — herkes. Bot da kullanır.</summary>
-    public bool Melee(Vector3 origin, Vector3 dir, ulong who)
+    /// <summary>Yakın dövüş (yumruk) — eski çağrı, botlar için.</summary>
+    public bool Melee(Vector3 origin, Vector3 dir, ulong who) => Melee(origin, dir, who, MeleeKind.Yumruk, 1f);
+
+    static readonly Collider[] meleeBuf = new Collider[32];
+
+    /// <summary>
+    /// Yakın dövüş: rolün aleti (kürek geniş yay çizer, anahtar sersemletip söker, levye uzun...).
+    /// power = dayanıklılığa göre vuruş gücü (0.3..1), istemci hesaplar.
+    /// </summary>
+    public bool Melee(Vector3 origin, Vector3 dir, ulong who, MeleeKind kind, float power)
     {
         if (!IsServer) return false;
+        var st = MeleeStats.Of(kind);
+        power = Mathf.Clamp(power, 0.3f, 1f);
         if (nextMelee.TryGetValue(who, out float t) && Time.time < t) return false;
-        nextMelee[who] = Time.time + meleeCooldown;
+        nextMelee[who] = Time.time + st.cooldown * 0.75f; // istemci zaten bekletiyor; gecikme payı
+        dir = dir.normalized;
 
-        if (Physics.Raycast(origin, dir.normalized, out var hit, meleeRange, ~0, QueryTriggerInteraction.Ignore))
+        var hits = new List<(CreatureController c, Vector3 p, float d)>();
+        if (st.arc > 0f)
+        {
+            // geniş savuruş: önündeki yaydaki yaratıklar (en yakından)
+            int n = Physics.OverlapSphereNonAlloc(origin, st.range + 0.6f, meleeBuf, ~0, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < n; i++)
+            {
+                var c = meleeBuf[i].GetComponentInParent<CreatureController>();
+                if (c == null || !c.IsAlive) continue;
+                bool dup = false;
+                foreach (var h in hits) if (h.c == c) { dup = true; break; }
+                if (dup) continue;
+                Vector3 p = meleeBuf[i].ClosestPoint(origin);
+                Vector3 to = p - origin;
+                float d = to.magnitude;
+                if (d > st.range) continue;
+                Vector3 flat = Vector3.ProjectOnPlane(to, Vector3.up);
+                if (d > 0.3f && Vector3.Angle(Vector3.ProjectOnPlane(dir, Vector3.up), flat) > st.arc * 0.5f) continue;
+                hits.Add((c, p, d));
+            }
+            hits.Sort((a, b) => a.d.CompareTo(b.d));
+            if (hits.Count > st.maxTargets) hits.RemoveRange(st.maxTargets, hits.Count - st.maxTargets);
+        }
+        else if (Physics.SphereCast(origin, 0.22f, dir, out var hit, st.range, ~0, QueryTriggerInteraction.Ignore))
         {
             var c = hit.collider.GetComponentInParent<CreatureController>();
-            if (c != null)
-            {
-                c.TakeDamage(meleeDamage);
-                SparkFxRpc(TrainBody.ToLocal(hit.point));
-                return true;
-            }
+            if (c != null && c.IsAlive) hits.Add((c, hit.point, hit.distance));
         }
-        return false;
+
+        foreach (var h in hits)
+        {
+            h.c.TakeDamage(st.damage * power);
+            if (st.stun > 0f) h.c.Stun(st.stun * power);
+            if (st.knockOff && power > 0.6f) h.c.KnockOff();
+            SparkFxRpc(TrainBody.ToLocal(h.p));
+        }
+        return hits.Count > 0;
     }
 
     // ---------------- Oyuncu RPC'leri ----------------
@@ -205,14 +242,18 @@ public class Armory : NetworkBehaviour
     }
 
     [Rpc(SendTo.Server)]
-    public void MeleeRpc(Vector3 origin, Vector3 dir, RpcParams rpcParams = default)
+    public void MeleeRpc(Vector3 origin, Vector3 dir, byte kind, float power, RpcParams rpcParams = default)
     {
         origin = TrainBody.ToWorld(origin); // istemci trenin ekseninde gönderir (gecikmede tren ilerlemiş olur)
         if (!RoleManager.IsPlaying) return;
         ulong id = rpcParams.Receive.SenderClientId;
         var pc = PlayerController.FindByClient(id);
         if (pc == null || (pc.transform.position - origin).sqrMagnitude > 9f) return;
-        Melee(origin, dir, id);
+        var k = (MeleeKind)kind;
+        // sadece kendi rolünün aleti ya da yumruk
+        var role = RoleManager.Instance != null ? RoleManager.Instance.RoleOf(id) : PlayerRole.None;
+        if (k != MeleeKind.Yumruk && k != MeleeStats.ForRole(role, k == MeleeKind.SunguTufek)) k = MeleeKind.Yumruk;
+        Melee(origin, dir, id, k, power);
     }
 
     [Rpc(SendTo.Everyone)]

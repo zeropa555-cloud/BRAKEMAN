@@ -416,6 +416,7 @@ public partial class GameUI
         BuildResources(hud);
         BuildMap(hud);
         BuildAmmo(hud);
+        BuildStamina(hud);
 
         // Uyarı şeridi
         var w = CardPanel(hud, "Warning", new Color(0.2f, 0.05f, 0.04f, 0.9f));
@@ -472,8 +473,9 @@ public partial class GameUI
         promptText = Label(pr.rectTransform, "Text", "", Bold, 26, Accent, TextAnchor.MiddleCenter);
         promptText.rectTransform.Fill(20, 0, 20, 0);
 
-        var help = Label(hud, "Help", "WASD hareket  ·  Shift koş  ·  Space zıpla  ·  E / Q etkileşim  ·  Sol tık vur  ·  F fener  ·  M harita  ·  Esc menü", Body, 18, new Color(1f, 1f, 1f, 0.28f), TextAnchor.LowerCenter);
-        help.rectTransform.Place(BC, BC, new Vector2(0f, 10f), new Vector2(1200f, 24f));
+        var help = Label(hud, "Help", "", Body, 16, new Color(1f, 1f, 1f, 0.32f), TextAnchor.LowerCenter);
+        help.rectTransform.Place(BC, BC, new Vector2(0f, 8f), new Vector2(880f, 44f));   // köşe kartlarının arasına sığar
+        help.horizontalOverflow = HorizontalWrapMode.Wrap;
         hudHelp = help;
 
         // Ölüm ekranı
@@ -729,8 +731,30 @@ public partial class GameUI
         ic.rectTransform.Place(TL, TL, new Vector2(20f, -16f), new Vector2(26f, 26f));
         var t = Label(card, "Title", "HARİTA  ·  SADECE SEN GÖRÜRSÜN", Bold, 18, Accent);
         t.rectTransform.Place(TL, TL, new Vector2(54f, -18f), new Vector2(400f, 24f));
-        mapText = Label(card, "Text", "", Body, 21, Ink, TextAnchor.UpperLeft);
-        mapText.rectTransform.Fill(22, 16, 18, 56);
+        mapText = Label(card, "Text", "", Body, 20, Ink, TextAnchor.UpperLeft);
+        mapText.rectTransform.Fill(22, 16, 14, 52);
+        mapText.resizeTextForBestFit = true;      // uzun liste kartın dışına taşmasın
+        mapText.resizeTextMinSize = 13;
+        mapText.resizeTextMaxSize = 20;
+        mapText.horizontalOverflow = HorizontalWrapMode.Wrap;
+        mapText.verticalOverflow = VerticalWrapMode.Truncate;
+    }
+
+    Bar staminaBar;
+    Text staminaWeapon, staminaLabel;
+    GameObject staminaRoot;
+
+    void BuildStamina(RectTransform hud)
+    {
+        var card = CardPanel(hud, "Stamina", new Color(0.03f, 0.035f, 0.04f, 0.72f), new Color(1f, 1f, 1f, 0.06f));
+        card.Place(BC, BC, new Vector2(0f, 162f), new Vector2(520f, 58f));
+        staminaRoot = card.gameObject;
+        staminaLabel = Label(card, "Lbl", "DAYANIKLILIK", Bold, 15, Muted);
+        staminaLabel.rectTransform.Place(TL, TL, new Vector2(16f, -6f), new Vector2(150f, 20f));
+        staminaWeapon = Label(card, "Weapon", "", Bold, 15, Ink, TextAnchor.UpperRight);
+        staminaWeapon.rectTransform.Place(TR, TR, new Vector2(-16f, -6f), new Vector2(330f, 20f));
+        staminaBar = MakeBar(card, "Bar", new Vector2(488f, 12f));
+        staminaBar.root.Place(BC, BC, new Vector2(0f, 12f), new Vector2(488f, 12f));
     }
 
     void BuildAmmo(RectTransform hud)
