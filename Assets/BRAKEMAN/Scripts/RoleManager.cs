@@ -149,6 +149,7 @@ public class RoleManager : NetworkBehaviour
 
         Phase.Value = GamePhase.Playing;
         Announce("Yolculuk başladı! Makinist treni kaldırsın.");
+        SecretMission.Instance?.Assign();   // birine gizli görev
     }
 
     // ---------------- Oyun sonu ----------------
@@ -169,7 +170,9 @@ public class RoleManager : NetworkBehaviour
     {
         if (!IsServer || Phase.Value != GamePhase.Playing) return;
         var td = TrainDamage.Instance;
-        FinalSaved.Value = td != null ? td.SavedPassengers : 0;
+        var sm = SecretMission.Instance;
+        if (sm != null) sm.OnGameEnd();
+        FinalSaved.Value = (td != null ? td.SavedPassengers : 0) + (sm != null ? sm.BonusSaved.Value : 0);
         Won.Value = won;
         Phase.Value = GamePhase.Bitti;
         Announce(won ? "SON DURAĞA ULAŞTINIZ!" : "BÜTÜN VAGONLAR KAYBEDİLDİ!");

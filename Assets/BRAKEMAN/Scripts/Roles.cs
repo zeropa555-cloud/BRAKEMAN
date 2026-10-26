@@ -64,7 +64,7 @@ public static class RoleInfo
             case PlayerRole.Makasci:
                 return "Harita sağ altta. Makas kolu: lokomotif ile 1. vagon arası [E]. Tamir paneli: vagon içinde, [E] basılı tut.";
             case PlayerRole.Nisanci:
-                return "Sol tık ateş, R doldur. Çatıya merdivenle çık. Mermi sandığı 4. vagonun çatısında.";
+                return "Sol tık ateş, R doldur, G fişek (sadece açıkta). Çatıya merdivenle çık. Mermi sandığı 4. vagonun çatısında.";
             default:
                 return "";
         }

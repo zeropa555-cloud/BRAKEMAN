@@ -33,6 +33,10 @@ public class CreatureController : NetworkBehaviour
 
     public const float GiantScale = 2.2f;
 
+    /// <summary>Sunucu: işaret fişeği atılınca bu zamana kadar bütün yaratıklar yavaş (koşu, sıçrama, hasar yarı).</summary>
+    public static float SlowUntil;
+    static float Slow => Time.time < SlowUntil ? 0.5f : 1f;
+
     State state = State.Approach;
     int targetWagon = -1;
     float side = 1f;
@@ -150,6 +154,7 @@ public class CreatureController : NetworkBehaviour
 
         if (!IsServer || !IsSpawned) return;
         float dt = Time.deltaTime;
+        float sdt = dt * Slow;   // fişek ışığında ağırlaşırlar
 
         // Yaratıklar trenin peşinde / üstünde: trenle birlikte taşınır (kaçarken taşınmaz, geride kalır)
         if (state != State.Fleeing)
@@ -188,7 +193,7 @@ public class CreatureController : NetworkBehaviour
         // Hedef vagon gittiyse başka bir vagona geç
         if (!td.IsAlive(targetWagon))
         {
-            int next = CreatureDirector.PickWagon(td);
+            int next = CreatureDirector.PickWagon(td, this);
             if (next < 0) { Die(); return; }
             targetWagon = next;
             attachZOffset = Random.Range(-4f, 4f);
@@ -235,7 +240,7 @@ public class CreatureController : NetworkBehaviour
                     break;
                 }
                 Vector3 dir = to / dist;
-                float speed = runSpeed * (Supplies.Has(UpgradeType.Projektor) ? 0.75f : 1f);
+                float speed = runSpeed * (Supplies.Has(UpgradeType.Projektor) ? 0.75f : 1f) * Slow;
                 transform.position += dir * Mathf.Min(speed * dt, dist);
                 transform.position = new Vector3(transform.position.x, 0f, transform.position.z);
                 transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(dir), 8f * dt);
@@ -243,7 +248,7 @@ public class CreatureController : NetworkBehaviour
             }
             case State.Leap:
             {
-                leapT += dt / leapTime;
+                leapT += sdt / leapTime;
                 float t = Mathf.Clamp01(leapT);
                 transform.position = Vector3.Lerp(leapFrom, attachPoint, t) + Vector3.up * Mathf.Sin(t * Mathf.PI) * (IsZombie ? 0.6f : 1.5f);
                 Vector3 look = attachPoint - leapFrom; look.y = 0f;
@@ -260,9 +265,9 @@ public class CreatureController : NetworkBehaviour
             {
                 transform.position = attachPoint;
                 transform.rotation = Quaternion.LookRotation(new Vector3(-side, 0f, 0f));
-                td.Damage(targetWagon, damagePerSecond * dt);
+                td.Damage(targetWagon, damagePerSecond * sdt);
 
-                breakInTimer -= dt;
+                breakInTimer -= sdt;
                 if (breakInTimer <= 0f)
                 {
                     state = State.Entering; // camı kırıp içeri dal
@@ -288,7 +293,7 @@ public class CreatureController : NetworkBehaviour
             case State.Inside:
             {
                 transform.position = insidePoint;
-                td.Damage(targetWagon, damagePerSecond * insideDamageMultiplier * dt);
+                td.Damage(targetWagon, damagePerSecond * insideDamageMultiplier * sdt);
                 break;
             }
         }

@@ -31,6 +31,8 @@ public class Armory : NetworkBehaviour
     [Header("Mermi görüntüsü (Blender: ammo.py)")]
     public GameObject bulletModel;
     public GameObject casingModel;
+    /// <summary>Doldururken eldeki fişek (kurşun + kovan birleşik görünüm için kurşun).</summary>
+    public GameObject Bullet => bulletModel;
 
     [Header("Fişek")]
     public int maxFlares = 3;
@@ -137,30 +139,57 @@ public class Armory : NetworkBehaviour
         return any;
     }
 
-    /// <summary>Fişek: düştüğü yerin çevresindeki yaratıkları kaçırır, bir süre yenisi gelmez.</summary>
+    [Header("İşaret fişeği")]
+    [Tooltip("Fişek atılınca yaratıklar ve sis bu kadar saniye yavaşlar.")]
+    public float flareSlowSeconds = 15f;
+    [Tooltip("Sis bu kadar metre geri itilir.")]
+    public float flareFogPush = 35f;
+
+    /// <summary>Bu noktanın üstünde trenin tavanı var mı (vagon / kabin içi)? Fişek sadece açıkta atılır.</summary>
+    public static bool UnderRoof(Vector3 head)
+    {
+        var tb = TrainBody.Instance;
+        int n = Physics.RaycastNonAlloc(head + Vector3.up * 0.05f, Vector3.up, roofBuf, 4f, ~0, QueryTriggerInteraction.Ignore);
+        for (int i = 0; i < n; i++)
+        {
+            var c = roofBuf[i].collider;
+            if (c is CharacterController || c.GetComponentInParent<CreatureController>() != null) continue;
+            if (tb == null || c.transform.IsChildOf(tb.transform)) return true;
+        }
+        return false;
+    }
+    static readonly RaycastHit[] roofBuf = new RaycastHit[8];
+
+    /// <summary>
+    /// İşaret fişeği (havaya): çevredeki yaratıklar sise kaçar, hepsi bir süre yavaşlar, sis geri itilir
+    /// ve yavaşlar, bir süre yeni yaratık gelmez. Görüntüyü her bilgisayar kendisi çizer (FlareShot).
+    /// </summary>
     public bool FireFlare(Vector3 origin, Vector3 dir)
     {
         if (!IsServer || Flares.Value <= 0 || Time.time < nextFlare) return false;
-        nextFlare = Time.time + 1f;
+        nextFlare = Time.time + 2.5f;
         Flares.Value--;
 
-        dir.Normalize();
-        Vector3 point = origin + dir * 25f;
-        if (Physics.Raycast(origin, dir, out var hit, 40f, ~0, QueryTriggerInteraction.Ignore)) point = hit.point;
-        point.y = Mathf.Max(0.2f, Mathf.Min(point.y, 1f));
+        // her zaman havaya: yatay bileşen az
+        Vector3 flat = new Vector3(dir.x, 0f, dir.z);
+        dir = (flat.normalized * 0.32f + Vector3.up).normalized;
 
         int scared = 0;
         foreach (var c in CreatureController.All.ToArray())
         {
             if (c == null || !c.IsAlive || c.IsGiant.Value) continue;
             Vector3 cp = c.transform.position;
-            float dist = new Vector2(cp.x - point.x, cp.z - point.z).magnitude;
-            float radius = c.IsAttached.Value ? 8f : flareRadius;
+            float dist = new Vector2(cp.x - origin.x, cp.z - origin.z).magnitude;
+            float radius = c.IsAttached.Value || c.IsInside.Value ? 14f : flareRadius + 10f;
             if (dist < radius) { c.Flee(); scared++; }
         }
+        CreatureController.SlowUntil = Time.time + flareSlowSeconds;
         CreatureDirector.Instance?.Pause(flarePause);
-        FlareFxRpc(point);
-        if (scared > 0) RoleManager.Instance?.Announce($"Fişek! {scared} yaratık sise kaçtı.");
+        FogSystem.Instance?.Repel(flareFogPush, flareSlowSeconds);
+        FlareFxRpc(TrainBody.ToLocal(origin), dir);
+        RoleManager.Instance?.Announce(scared > 0
+            ? $"Fişek! {scared} yaratık kaçtı — sis geriledi, hepsi {flareSlowSeconds:0} sn yavaş."
+            : $"Fişek! Sis geriledi, yaratıklar {flareSlowSeconds:0} sn yavaş.");
         return true;
     }
 
@@ -242,6 +271,7 @@ public class Armory : NetworkBehaviour
         if (!RoleManager.CanAct(id, PlayerRole.Nisanci)) return;
         var pc = PlayerController.FindByClient(id);
         if (pc == null || (pc.transform.position - origin).sqrMagnitude > 9f) return;
+        if (UnderRoof(pc.transform.position + Vector3.up * 1.6f)) return;   // içeride fişek yok
         FireFlare(origin, dir);
     }
 
@@ -261,7 +291,7 @@ public class Armory : NetworkBehaviour
     }
 
     [Rpc(SendTo.Everyone)]
-    void FlareFxRpc(Vector3 point) => ShotFx.Flare(point);
+    void FlareFxRpc(Vector3 localOrigin, Vector3 dir) => FlareShot.Launch(TrainBody.ToWorld(localOrigin), dir);
 
     [Rpc(SendTo.Everyone)]
     void SparkFxRpc(Vector3 localPoint) => ShotFx.Spark(TrainBody.ToWorld(localPoint));
@@ -295,6 +325,15 @@ public static class ShotFx
         GameAudio.Play("gunshot", from);
         EnsureMaterials();
         Vector3 start = from + (to - from).normalized * 0.6f;
+        // kendi atışın: iz tüfeğin namlusundan başlar; kovanı levye atar (PlayerController)
+        bool localShot = false;
+        var lpc = PlayerController.Local;
+        if (lpc != null && lpc.playerCamera != null && (lpc.playerCamera.transform.position - from).sqrMagnitude < 0.6f
+            && lpc.TryGetMuzzle(out var mz))
+        {
+            start = mz;
+            localShot = true;
+        }
         Vector3 delta = to - start;
         float len = delta.magnitude;
         var ar = Armory.Instance;
@@ -329,23 +368,10 @@ public static class ShotFx
             Object.Destroy(b, 2f);
         }
 
-        // boş kovan sağa fırlar
+        // boş kovan sağa fırlar (başkalarının atışı; kendi atışında levye çekilince)
         Vector3 fwd = (to - from).sqrMagnitude > 0.001f ? (to - from).normalized : Vector3.forward;
         Vector3 right = Vector3.Cross(Vector3.up, fwd).normalized;
-        if (ar != null && ar.casingModel != null)
-        {
-            var cs = Object.Instantiate(ar.casingModel);
-            cs.name = "Casing";
-            foreach (var c in cs.GetComponentsInChildren<Collider>(true)) Object.Destroy(c);
-            cs.transform.position = from + fwd * 0.35f + right * 0.14f - Vector3.up * 0.12f;
-            cs.transform.rotation = Quaternion.LookRotation(right) * Quaternion.Euler(Random.Range(-20f, 20f), 0f, 0f);
-            cs.transform.localScale = Vector3.one * 1.6f;
-            RideTrain(cs.transform);
-            var cf = cs.AddComponent<CasingFx>();
-            Vector3 v = right * Random.Range(1.6f, 2.3f) + Vector3.up * Random.Range(1.4f, 2.0f) - fwd * 0.4f;
-            cf.velocity = cs.transform.parent != null ? cs.transform.parent.InverseTransformVector(v) : v;
-            cf.spin = new Vector3(Random.Range(600f, 1100f), Random.Range(-300f, 300f), 0f);
-        }
+        if (!localShot) EjectCasing(from + fwd * 0.35f + right * 0.14f - Vector3.up * 0.12f, right, fwd, 1.6f);
 
         var flash = new GameObject("MuzzleFlash");
         flash.transform.position = start;
@@ -356,17 +382,31 @@ public static class ShotFx
         l.color = new Color(1f, 0.8f, 0.45f);
         RideTrain(flash.transform);
         Object.Destroy(flash, 0.06f);
+        SpawnHitOnly(to, hit, len);
+    }
 
-        if (hit && len <= 0.05f)
-        {
-            var spark = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            Object.Destroy(spark.GetComponent<Collider>());
-            spark.transform.position = to;
-            spark.transform.localScale = Vector3.one * 0.25f;
-            spark.GetComponent<Renderer>().sharedMaterial = hitMat;
-            RideTrain(spark.transform);
-            Object.Destroy(spark, 0.12f);
-        }
+    static void SpawnHitOnly(Vector3 to, bool hit, float len)
+    {
+        if (hit && len <= 0.05f) Spark(to);
+    }
+
+    /// <summary>Boş kovan fırlat (sağa-yukarı, dönerek).</summary>
+    public static void EjectCasing(Vector3 pos, Vector3 right, Vector3 fwd, float scale)
+    {
+        var ar = Armory.Instance;
+        if (ar == null || ar.casingModel == null) return;
+        var cs = Object.Instantiate(ar.casingModel);
+        cs.name = "Casing";
+        foreach (var c in cs.GetComponentsInChildren<Collider>(true)) Object.Destroy(c);
+        foreach (var r in cs.GetComponentsInChildren<Renderer>(true)) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        cs.transform.position = pos;
+        cs.transform.rotation = Quaternion.LookRotation(right) * Quaternion.Euler(Random.Range(-20f, 20f), 0f, 0f);
+        cs.transform.localScale = Vector3.one * scale;
+        RideTrain(cs.transform);
+        var cf = cs.AddComponent<CasingFx>();
+        Vector3 v = right * Random.Range(1.4f, 2.0f) + Vector3.up * Random.Range(1.6f, 2.2f) - fwd * 0.3f;
+        cf.velocity = cs.transform.parent != null ? cs.transform.parent.InverseTransformVector(v) : v;
+        cf.spin = new Vector3(Random.Range(600f, 1100f), Random.Range(-300f, 300f), 0f);
     }
 
     /// <summary>
@@ -390,6 +430,21 @@ public static class ShotFx
         spark.GetComponent<Renderer>().sharedMaterial = hitMat;
         RideTrain(spark.transform);
         Object.Destroy(spark, 0.12f);
+    }
+
+    /// <summary>Namlu parlaması (kısa, renkli ışık).</summary>
+    public static void MuzzleFlash(Vector3 at, Color color, float intensity)
+    {
+        var go = new GameObject("MuzzleFlash");
+        go.transform.position = at;
+        var l = go.AddComponent<Light>();
+        l.type = LightType.Point;
+        l.range = 8f;
+        l.intensity = intensity;
+        l.color = color;
+        l.shadows = LightShadows.None;
+        RideTrain(go.transform);
+        go.AddComponent<FxLightFade>().duration = 0.15f;
     }
 
     public static void Flare(Vector3 at)

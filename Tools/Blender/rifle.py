@@ -40,7 +40,9 @@ LEATH = mat("Leather",  (0.16, 0.08, 0.04), 0.0, 0.7)
 LENS  = mat("Lens",     (0.04, 0.10, 0.12), 0.3, 0.05)
 RUST  = mat("Rust",     (0.20, 0.08, 0.035), 0.5, 0.8)
 
-GROUPS = {"Rifle_Base": [], "Att_Scope": [], "Att_Mag": [], "Att_Brake": []}
+GROUPS = {"Rifle_Base": [], "Att_Scope": [], "Att_Mag": [], "Att_Brake": [], "Rifle_Lever": [], "Rifle_Bolt": []}
+# hareketli parçalar: Unity'de atışta / doldururken oynar (kökleri dönme / kayma noktasında)
+PIVOTS = {"Rifle_Lever": (0, -0.004, 0.03), "Rifle_Bolt": (0, 0.072, 0.07)}
 CUR = "Rifle_Base"
 def keep(o, m, bev=0.0, seg=2, smooth=False):
     o.data.materials.clear(); o.data.materials.append(m)
@@ -107,7 +109,11 @@ def profile(name, pts_zy, half_w, m, bev=0.008):
 box((0, 0.035, 0.06), (0.034, 0.072, 0.20), GUN, bev=0.004)
 for s in (-1, 1):
     box((s * 0.0178, 0.033, 0.055), (0.002, 0.052, 0.15), BRASS, bev=0.001)   # pirinç yan kapak
-box((0.0, 0.072, 0.07), (0.022, 0.004, 0.10), STEEL)           # üst kapak
+CUR = "Rifle_Bolt"
+box((0.0, 0.0725, 0.07), (0.022, 0.005, 0.10), STEEL)          # sürgü (üst kapak): atışta geri kayar, kovan çıkar
+box((0.0, 0.076, 0.035), (0.008, 0.006, 0.012), STEEL)          # sürgü tırnağı
+CUR = "Rifle_Base"
+box((0.0, 0.0695, 0.075), (0.016, 0.003, 0.05), mat("Bore", (0.0, 0.0, 0.0), 0.0, 1.0), bev=0.0)  # boşaltma deliği (sürgü açılınca görünür)
 box((0.0185, 0.045, 0.09), (0.003, 0.016, 0.045), GUN)         # fişek atma penceresi çerçevesi
 bar((0, 0.065, -0.02), (0, 0.092, -0.04), 0.008, 0.01, STEEL)  # horoz
 box((0, 0.094, -0.043), (0.012, 0.006, 0.01), STEEL)
@@ -138,10 +144,12 @@ cyl_y((0, 0.127, 0.08), 0.006, 0.012, STEEL)
 
 CUR = "Rifle_Base"
 # ------------------------------------------------------------------ levye + tetik
+CUR = "Rifle_Lever"
 pts = [(0, 0.0, 0.035), (0, -0.032, 0.035), (0, -0.052, 0.01), (0, -0.058, -0.04),
        (0, -0.052, -0.095), (0, -0.032, -0.11), (0, -0.012, -0.095), (0, -0.008, -0.05)]
 for a, b in zip(pts, pts[1:]):
     bar(a, b, 0.008, 0.01, STEEL)
+CUR = "Rifle_Base"
 bar((0, 0.0, 0.012), (0, -0.026, 0.0), 0.005, 0.006, STEEL)     # tetik
 
 # ------------------------------------------------------------------ kundak (ön) + bez sargı
@@ -197,7 +205,9 @@ for gname, parts in GROUPS.items():
     bpy.ops.object.join()
     g = bpy.context.active_object
     g.name = g.data.name = gname
-    bpy.ops.object.origin_set(type='ORIGIN_CURSOR')  # kabza = (0,0,0)
+    bpy.context.scene.cursor.location = B(*PIVOTS[gname]) if gname in PIVOTS else (0, 0, 0)
+    bpy.ops.object.origin_set(type='ORIGIN_CURSOR')  # kabza = (0,0,0); hareketli parçalar kendi ekseninde
+    bpy.context.scene.cursor.location = (0, 0, 0)
     OBJS[gname] = g
 rifle = OBJS["Rifle_Base"]
 

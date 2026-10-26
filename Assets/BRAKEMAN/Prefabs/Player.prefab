@@ -229,6 +229,9 @@ MonoBehaviour:
   cameraRoot: {fileID: 24137765046290816}
   playerCamera: {fileID: 1832398443894061772}
   rifleModel: {fileID: 919132149155446097, guid: 1f0cb3c23a0c01a4b91922cede12884c, type: 3}
+  flareGunModel: {fileID: 919132149155446097, guid: 989488b541f530b4888532024cd57991, type: 3}
+  flareShellModel: {fileID: 919132149155446097, guid: fa4dee3c8b52458468883a9fdbe0068e, type: 3}
+  flareOpenAngle: 52
   coalModel: {fileID: 919132149155446097, guid: af575d41024e27a46a3151cd90450c20, type: 3}
   rifleViewPos: {x: 0.16, y: -0.16, z: 0.3}
   rifleViewEuler: {x: 0, y: -2, z: 0}

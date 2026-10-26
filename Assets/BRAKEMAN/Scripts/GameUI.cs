@@ -220,6 +220,9 @@ public partial class GameUI : MonoBehaviour
         endStatValue[1].text = $"{TrainController.CurrentDistance:0}<size=30><color={UiKit.MutedHex}> M</color></size>";
         var td = TrainDamage.Instance;
         endStatValue[2].text = td != null ? $"{td.AliveCount()}<size=30><color={UiKit.MutedHex}> / {TrainDamage.WagonCount}</color></size>" : "-";
+        string ms = SecretMission.EndSummary(out bool mgood);
+        endMission.text = ms;
+        endMission.color = mgood ? UiKit.Good : UiKit.Accent;
         restartBtn.gameObject.SetActive(nm.IsServer);
         endWait.gameObject.SetActive(!nm.IsServer);
     }
@@ -520,6 +523,24 @@ public partial class GameUI : MonoBehaviour
         // --- Sis kenar efekti ---
         float close = fog != null ? 1f - Mathf.Clamp01(fog.Gap / 160f) : 0f;
         fogEdge.color = new Color(0.62f, 0.65f, 0.66f, 0.55f * close * close);
+
+        // --- Gizli görev ---
+        bool hasMission = SecretMission.LocalCard(out var mTitle, out var mBody, out var mStatus, out var mTint) && !dead;
+        if (missionRoot.activeSelf != hasMission) missionRoot.SetActive(hasMission);
+        if (hasMission)
+        {
+            missionTitle.text = mTitle;
+            missionBody.text = mBody;
+            missionStatus.text = mStatus;
+            missionStatus.color = mTint;
+            missionIcon.color = mTint;
+            float rh = SecretMission.RevealHold01;
+            missionReveal.root.gameObject.SetActive(rh > 0.01f);
+            if (rh > 0.01f) missionReveal.Set(rh, mTint);
+        }
+        float inf = SecretMission.LocalKind == MissionKind.Isirilmis && SecretMission.Instance != null ? SecretMission.Instance.Infection.Value : 0f;
+        float beat = 0.7f + 0.3f * Mathf.Pow(Mathf.Abs(Mathf.Sin(Time.time * (1.6f + inf * 1.6f))), 6f);
+        infectEdge.color = new Color(0.22f, 0.42f, 0.1f, Mathf.Clamp01(inf * 0.75f) * beat);
 
         // --- Etkileşim / bildirim ---
         string prompt = pc != null && pc.InteractPrompt != null ? pc.InteractPrompt : "";

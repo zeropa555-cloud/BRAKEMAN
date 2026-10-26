@@ -20,6 +20,7 @@ GameObject:
   - component: {fileID: 2475862106947881837}
   - component: {fileID: 1613075358793106306}
   - component: {fileID: 7700313556133210214}
+  - component: {fileID: 4501836473425358849}
   m_Layer: 0
   m_Name: TrainNet
   m_TagString: Untagged
@@ -187,6 +188,8 @@ MonoBehaviour:
   meleeDamage: 8
   meleeRange: 2.8
   meleeCooldown: 0.5
+  flareSlowSeconds: 15
+  flareFogPush: 35
 --- !u!114 &405040749138528205
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -270,3 +273,27 @@ MonoBehaviour:
   crashDamagePerSpeed: 1.2
   safeBumpSpeed: 3
   tunnelAmbushBase: 2
+--- !u!114 &4501836473425358849
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6206799810216964489}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 59a0b1ca32638b1408e86b59dcd7ba04, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::SecretMission
+  ShowTopMostFoldoutHeaderGroup: 1
+  vialModel: {fileID: 919132149155446097, guid: fd304e783a9fe2741a3d984bb9c52be6, type: 3}
+  packageModel: {fileID: 919132149155446097, guid: a7bf770125c27e842aeff1bf34d3f2be, type: 3}
+  foodModel: {fileID: 919132149155446097, guid: 17753c119b3f44a46a48e988fb6ac6ec, type: 3}
+  teaModel: {fileID: 919132149155446097, guid: a3d3fcf1f4e36b847984feaf488f759a, type: 3}
+  blanketModel: {fileID: 919132149155446097, guid: 157303ad926085e4da46d9ac4cd96dbd, type: 3}
+  vipMarkModel: {fileID: 919132149155446097, guid: 4b87b8ae176407648885cd73276db4b9, type: 3}
+  infectionDistance: 1900
+  vipPatience: 45
+  witnessRange: 9
+  vipMinWagon: 1
+  vipMaxWagon: 3

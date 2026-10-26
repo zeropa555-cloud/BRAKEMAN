@@ -3,7 +3,7 @@ using UnityEngine;
 
 /// <summary>
 /// Yaratıkları sisten (trenin arkasından) gönderir. Yolculuk ilerledikçe sıklaşır;
-/// istasyonda dururken biraz seyrekleşir. Arkadaki vagonları daha çok hedefler.
+/// istasyonda dururken biraz seyrekleşir. Hep en arkadaki vagona saldırırlar (dolarsa bir öndekine).
 /// </summary>
 public class CreatureDirector : NetworkBehaviour
 {
@@ -141,26 +141,41 @@ public class CreatureDirector : NetworkBehaviour
         var pos = new Vector3(side * 14f, 0f, tb.RearWorldZ - 35f);
         var go = Instantiate(creaturePrefab, pos, Quaternion.identity);
         var c = go.GetComponent<CreatureController>();
+        wagon = RearWagon(td);
         c.MakeGiant();
         c.Init(wagon, side);
         go.GetComponent<NetworkObject>().Spawn(true);
         RoleManager.Instance?.Announce($"DEV YARATIK GELİYOR! {wagon + 1}. vagona gidiyor — herkes oraya, içeriden vurun!");
     }
 
-    /// <summary>Sağlam vagonlardan birini seçer; arkadakiler daha olası.</summary>
-    public static int PickWagon(TrainDamage td)
+    /// <summary>Bir vagona aynı anda en fazla bu kadar yaratık; fazlası bir öndeki vagona taşar.</summary>
+    public const int PerWagonCap = 3;
+
+    /// <summary>
+    /// Saldırı hep arkadan gelir: en arkadaki sağlam vagon. O vagon dolmuşsa (3 yaratık) bir öndekine
+    /// taşar — yani yaratıklar arkadan öne doğru ilerler, ortadan ya da baştan saldırı olmaz.
+    /// </summary>
+    public static int PickWagon(TrainDamage td, CreatureController ignore = null)
     {
         if (td == null) return -1;
-        float total = 0f;
-        for (int i = 0; i < td.Hp.Count; i++) if (td.IsAlive(i)) total += 1f + i;
-        if (total <= 0f) return -1;
-        float r = Random.value * total;
-        for (int i = 0; i < td.Hp.Count; i++)
+        int rearmost = -1;
+        for (int i = td.Hp.Count - 1; i >= 0; i--)
         {
             if (!td.IsAlive(i)) continue;
-            r -= 1f + i;
-            if (r <= 0f) return i;
+            if (rearmost < 0) rearmost = i;
+            int n = 0;
+            foreach (var c in CreatureController.All)
+                if (c != null && c != ignore && c.IsAlive && c.TargetWagon == i) n++;
+            if (n < PerWagonCap) return i;
         }
+        return rearmost;
+    }
+
+    /// <summary>En arkadaki sağlam vagon (dev yaratık hep oraya).</summary>
+    public static int RearWagon(TrainDamage td)
+    {
+        if (td == null) return -1;
+        for (int i = td.Hp.Count - 1; i >= 0; i--) if (td.IsAlive(i)) return i;
         return -1;
     }
 }

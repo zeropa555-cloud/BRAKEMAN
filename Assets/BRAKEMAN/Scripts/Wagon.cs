@@ -35,7 +35,10 @@ public class Wagon : MonoBehaviour
 
     TrainDamage tracked;
     bool ruinedApplied, detaching, hidden;
-    float detachStartDistance;
+    float detachStartDistance, detachTime, detachSpeed, half = 6f, swaySide = 1f;
+    Quaternion baseRot;
+    readonly List<ParticleSystem> wheelSparks = new List<ParticleSystem>();
+    const float RollDecel = 2.2f;   // kopan vagon yavaşlayarak geride kalır (m/sn²)
 
     Vector3 basePos;
     readonly List<Transform> extras = new List<Transform>();   // önündeki bağlantı / arka platform
@@ -46,10 +49,22 @@ public class Wagon : MonoBehaviour
     Collider[] colliders;
     readonly List<GameObject> passengers = new List<GameObject>();
 
+    /// <summary>Oturan yolcular (prefabdaki sırayla; her bilgisayarda aynı).</summary>
+    public IReadOnlyList<GameObject> Passengers
+    {
+        get
+        {
+            if (passengers.Count == 0)
+                foreach (Transform c in transform)
+                    if (c.name.StartsWith("Passenger")) passengers.Add(c.gameObject);
+            return passengers;
+        }
+    }
+
     void Start()
     {
         basePos = transform.localPosition;
-        float half = 6f;
+        baseRot = transform.localRotation;
         var floor = transform.Find("Floor");
         if (floor != null) half = floor.localScale.z / 2f;
         float front = basePos.z + half, rear = basePos.z - half;
@@ -92,8 +107,9 @@ public class Wagon : MonoBehaviour
         rendOn = System.Array.ConvertAll(renderers, r => r != null && r.enabled);
         colOn = System.Array.ConvertAll(colliders, c => c != null && c.enabled);
 
-        foreach (Transform c in transform)
-            if (c.name.StartsWith("Passenger")) passengers.Add(c.gameObject);
+        if (passengers.Count == 0)
+            foreach (Transform c in transform)
+                if (c.name.StartsWith("Passenger")) passengers.Add(c.gameObject);
     }
 
     void Update()
@@ -118,18 +134,46 @@ public class Wagon : MonoBehaviour
             detaching = true;
             attached = false;
             detachStartDistance = TrainController.CurrentDistance;
+            detachTime = Time.time;
+            detachSpeed = TrainController.CurrentSpeed;
+            swaySide = (index % 2 == 0) ? 1f : -1f;
             OnDetach();
+            BreakFx(td);
         }
 
         if (detaching && !hidden)
         {
-            float back = TrainController.CurrentDistance - detachStartDistance + 0.5f;
+            // vagon kendi hızıyla yuvarlanmaya devam eder, frenlenerek geride kalır
+            float t = Time.time - detachTime;
+            float v0 = Mathf.Max(0f, detachSpeed);
+            float tStop = v0 / RollDecel;
+            float tc = Mathf.Min(t, tStop);
+            float rolled = v0 * tc - 0.5f * RollDecel * tc * tc;
+            float back = Mathf.Max(TrainController.CurrentDistance - detachStartDistance - rolled + 0.5f, 0.5f + t * 0.4f);
             transform.localPosition = basePos + Vector3.back * back;
+
+            // sallantı: kopunca sağa sola yalpalar, sönümlenir; biraz da yana yatar (raydan çıkıyor gibi)
+            float damp = Mathf.Exp(-t * 0.6f);
+            float roll = Mathf.Sin(t * 6.5f) * 6f * damp + Mathf.Min(t * 1.4f, 4f) * swaySide;
+            float pitch = Mathf.Sin(t * 4.1f + 1f) * 1.4f * damp;
+            float yaw = Mathf.Min(t * 0.7f, 2.5f) * swaySide;
+            transform.localRotation = baseRot * Quaternion.Euler(pitch, yaw, roll);
+
+            // tekerlek kıvılcımı vagon yavaşladıkça azalır
+            float k = tStop > 0.01f ? Mathf.Clamp01(1f - t / tStop) : 0f;
+            foreach (var ps in wheelSparks)
+            {
+                if (ps == null) continue;
+                var em = ps.emission;
+                em.rateOverTime = 90f * k;
+            }
             for (int i = 0; i < extras.Count; i++)
                 extras[i].localPosition = extrasBase[i] + Vector3.back * back;
             if (back > 250f)
             {
                 hidden = true;
+                foreach (var ps in wheelSparks) if (ps != null) Destroy(ps.gameObject);
+                wheelSparks.Clear();
                 foreach (var r in renderers) if (r != null) r.enabled = false;
             }
         }
@@ -153,11 +197,34 @@ public class Wagon : MonoBehaviour
         }
     }
 
+    /// <summary>Kopma anı: bağlantıda kıvılcım + parlama + parçalar, tekerleklerden kıvılcım.</summary>
+    void BreakFx(TrainDamage td)
+    {
+        var fx = TrainFx.Instance;
+        if (fx == null) return;
+        // birlikte kopan arka vagonlarda patlama tekrar etmesin: sadece öndeki sağlam vagondan ayrılan
+        bool frontHeld = index == 0 || td.IsAttached(index - 1);
+        if (frontHeld)
+        {
+            Vector3 point = transform.TransformPoint(new Vector3(0f, 0.85f, half + 0.75f));
+            fx.CouplingBreak(point, -transform.forward);
+        }
+        if (detachSpeed > 0.5f)
+        {
+            float bz = Mathf.Max(1f, half - 2f);
+            wheelSparks.Add(fx.WheelSparks(transform, new Vector3(0.75f, 0.45f, bz)));
+            wheelSparks.Add(fx.WheelSparks(transform, new Vector3(-0.75f, 0.45f, -bz)));
+        }
+    }
+
     void ResetVisual()
     {
         ruinedApplied = detaching = hidden = false;
         attached = true;
         transform.localPosition = basePos;
+        if (baseRot != new Quaternion(0f, 0f, 0f, 0f)) transform.localRotation = baseRot;
+        foreach (var ps in wheelSparks) if (ps != null) Destroy(ps.gameObject);
+        wheelSparks.Clear();
         for (int i = 0; i < extras.Count; i++) extras[i].localPosition = extrasBase[i];
         if (lights != null) for (int i = 0; i < lights.Length; i++) if (lights[i] != null) lights[i].enabled = lightOn[i];
         if (renderers != null) for (int i = 0; i < renderers.Length; i++) if (renderers[i] != null) renderers[i].enabled = rendOn[i];

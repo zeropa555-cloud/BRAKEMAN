@@ -626,7 +626,7 @@ public class BotController : NetworkBehaviour
             {
                 Vector3 center = sum / n;
                 Vector3 eyeF = Eye();
-                if (a.FireFlare(eyeF, (center - eyeF).normalized)) cooldown = 2f;
+                if (!Armory.UnderRoof(eyeF) && a.FireFlare(eyeF, (center - eyeF).normalized)) cooldown = 2f;   // fişek sadece açıkta
             }
         }
 

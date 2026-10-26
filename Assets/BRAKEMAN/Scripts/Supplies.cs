@@ -298,6 +298,18 @@ public class Supplies : NetworkBehaviour
         Cost(u, out int scrap, out int rare);
         TrainDamage.Instance.Scrap.Value -= scrap;
         RareParts.Value -= rare;
+        SetOwned(u);
+        RoleManager.Instance?.Announce($"Geliştirme takıldı: {UpgradeName(u)}!");
+    }
+
+    /// <summary>Sunucu: bedava geliştirme (gizli görev ödülü — karaborsa).</summary>
+    public void GrantFree(UpgradeType u)
+    {
+        if (IsServer) SetOwned(u);
+    }
+
+    void SetOwned(UpgradeType u)
+    {
         switch (u)
         {
             case UpgradeType.Zirh: Zirh.Value = true; break;
@@ -308,6 +320,5 @@ public class Supplies : NetworkBehaviour
             case UpgradeType.UzunSarjor: UzunSarjor.Value = true; break;
             case UpgradeType.NamluFreni: NamluFreni.Value = true; break;
         }
-        RoleManager.Instance?.Announce($"Geliştirme takıldı: {UpgradeName(u)}!");
     }
 }

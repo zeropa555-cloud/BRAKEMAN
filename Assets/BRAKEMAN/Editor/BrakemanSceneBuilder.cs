@@ -91,6 +91,9 @@ public static class BrakemanSceneBuilder
         UpgradeCabShell();
         UpgradeWagonShell();
         UpgradeExterior();
+        UpgradeMissions();
+        UpgradeFx();
+        UpgradeFlareGun();
         player = Load(PlayerPath);
         bot = Load(BotPath);
         creature = Load(CreaturePath);
@@ -3034,6 +3037,220 @@ public static class BrakemanSceneBuilder
     // çarpışma/etkileşim aynen kalır. Bir kez eklenir; elle ayarın korunur.
     // =====================================================================
     const string ExteriorDir = RootDir + "/Art/Models/Exterior";
+
+    // =====================================================================
+    // GİZLİ GÖREV: saklanma yerleri, VIP büfesi, gizli bölme (Blender: mission.py)
+    // Her parça bir kere eklenir; yerlerini Train prefabında elle oynatabilirsin.
+    // =====================================================================
+    const string MissionDir = RootDir + "/Art/Models/Mission";
+    const int SpotsPerWagon = 6;
+
+    static void UpgradeMissions()
+    {
+        var defs = new (string name, Color c, float metal, float smooth)[]
+        {
+            ("MTin", new Color(0.36f, 0.37f, 0.34f), 0.85f, 0.5f),
+            ("MCross", new Color(0.62f, 0.07f, 0.05f), 0.1f, 0.45f),
+            ("MGlass", new Color(0.62f, 0.76f, 0.74f), 0f, 0.92f),
+            ("MVialGlow", new Color(0.35f, 0.95f, 0.25f), 0f, 0.6f),
+            ("MPaper", new Color(0.47f, 0.33f, 0.19f), 0f, 0.15f),
+            ("MTwine", new Color(0.7f, 0.6f, 0.42f), 0f, 0.1f),
+            ("MWax", new Color(0.5f, 0.05f, 0.05f), 0f, 0.6f),
+            ("MLabel", new Color(0.82f, 0.78f, 0.65f), 0f, 0.2f),
+            ("MWood", new Color(0.28f, 0.17f, 0.09f), 0f, 0.4f),
+            ("MWoodLight", new Color(0.42f, 0.28f, 0.15f), 0f, 0.35f),
+            ("MIron", new Color(0.12f, 0.12f, 0.13f), 0.8f, 0.5f),
+            ("MBrass", new Color(0.78f, 0.58f, 0.25f), 0.95f, 0.7f),
+            ("MTea", new Color(0.55f, 0.12f, 0.03f), 0f, 0.85f),
+            ("MBread", new Color(0.72f, 0.48f, 0.22f), 0f, 0.2f),
+            ("MCheese", new Color(0.92f, 0.9f, 0.8f), 0f, 0.3f),
+            ("MPlate", new Color(0.9f, 0.88f, 0.84f), 0f, 0.7f),
+            ("MPorcelain", new Color(0.88f, 0.86f, 0.8f), 0f, 0.7f),
+            ("MOlive", new Color(0.08f, 0.06f, 0.05f), 0f, 0.7f),
+            ("MSpoon", new Color(0.75f, 0.75f, 0.75f), 1f, 0.75f),
+            ("MBlanket", new Color(0.45f, 0.07f, 0.07f), 0f, 0.05f),
+            ("MBlanketStripe", new Color(0.85f, 0.7f, 0.35f), 0f, 0.1f),
+            ("MMarkGlow", new Color(1f, 0.75f, 0.25f), 0.6f, 0.75f),
+        };
+        string[] files = { "Mission_Vial", "Mission_Package", "Mission_Hatch", "VipBuffet", "Mission_Food", "Mission_Tea", "Mission_Blanket", "Mission_VipMark" };
+        bool haveModels = Load($"{MissionDir}/VipBuffet.fbx") != null;
+        if (haveModels)
+        {
+            foreach (var f in files)
+                if (Load($"{MissionDir}/{f}.fbx") != null) SetupImportMats($"{MissionDir}/{f}.fbx", defs, "Mission");
+        }
+        else Debug.LogWarning("BRAKEMAN: gizli görev modelleri yok (Blender'da mission.py çalıştır) — yedek kutular kullanılacak.");
+        GameObject M_(string n) => Load($"{MissionDir}/{n}.fbx");
+
+        // --- TrainNet: SecretMission + modeller ---
+        var net = PrefabUtility.LoadPrefabContents(TrainNetPath);
+        try
+        {
+            var sm = Ensure<SecretMission>(net);
+            if (sm.vialModel == null) sm.vialModel = M_("Mission_Vial");
+            if (sm.packageModel == null) sm.packageModel = M_("Mission_Package");
+            if (sm.foodModel == null) sm.foodModel = M_("Mission_Food");
+            if (sm.teaModel == null) sm.teaModel = M_("Mission_Tea");
+            if (sm.blanketModel == null) sm.blanketModel = M_("Mission_Blanket");
+            if (sm.vipMarkModel == null) sm.vipMarkModel = M_("Mission_VipMark");
+            PrefabUtility.SaveAsPrefabAsset(net, TrainNetPath);
+        }
+        finally { PrefabUtility.UnloadPrefabContents(net); }
+
+        // --- Train: saklanma yerleri, büfe, gizli bölme ---
+        var root = PrefabUtility.LoadPrefabContents(TrainPath);
+        try
+        {
+            foreach (var w in root.GetComponentsInChildren<Wagon>(true))
+            {
+                float half = 6f;
+                var floor = w.transform.Find("Floor");
+                if (floor != null) half = floor.localScale.z / 2f;
+
+                // saklanma yerleri: 4 köşe + yan kapıların yanı (1. vagonun ön sol köşesi büfenin)
+                if (w.transform.Find("MissionSpots") == null)
+                {
+                    var holder = new GameObject("MissionSpots").transform;
+                    holder.SetParent(w.transform, false);
+                    var pts = new[]
+                    {
+                        new Vector3(-1.15f, FloorY, half - 0.45f), new Vector3(1.15f, FloorY, half - 0.45f),
+                        new Vector3(-1.15f, FloorY, -half + 0.45f), new Vector3(1.15f, FloorY, -half + 0.45f),
+                        new Vector3(1.15f, FloorY, 0.95f), new Vector3(-1.15f, FloorY, -0.95f),
+                    };
+                    for (int k = 0; k < SpotsPerWagon; k++)
+                    {
+                        if (w.index == 0 && k == 0) continue;   // büfe burada
+                        var sp = new GameObject($"Spot_{k + 1}");
+                        sp.transform.SetParent(holder, false);
+                        sp.transform.localPosition = pts[k];
+                        sp.transform.localRotation = Quaternion.Euler(0f, 25f * k, 0f);
+                        var ms = sp.AddComponent<MissionSpot>();
+                        ms.id = w.index * SpotsPerWagon + k;
+                        ms.wagonIndex = w.index;
+                    }
+                }
+
+                // VIP büfesi: 1. vagonun ön sol köşesi, yüzü koridora
+                if (w.index == 0 && w.GetComponentInChildren<VipBuffet>(true) == null)
+                {
+                    var b = new GameObject("VipBuffet");
+                    b.transform.SetParent(w.transform, false);
+                    b.transform.localPosition = new Vector3(-1.08f, FloorY, half - 0.52f);
+                    var bc = b.AddComponent<BoxCollider>();
+                    bc.size = new Vector3(0.62f, 0.95f, 0.7f);
+                    bc.center = new Vector3(0f, 0.475f, 0f);
+                    b.AddComponent<VipBuffet>();
+                    if (M_("VipBuffet") != null) AddModel(M_("VipBuffet"), b.transform, "Model_Buffet", Vector3.zero, Quaternion.identity, Vector3.one);
+                    else Box("BuffetBox", b.transform, new Vector3(0f, 0.475f, 0f), new Vector3(0.62f, 0.95f, 0.7f), M["Wood"], false);
+                }
+
+                // Kaçakçının gizli bölmesi: 3. vagonun koridorunda, sıraların arasında gevşek bir tahta
+                if (w.index == 2 && w.GetComponentInChildren<MissionStash>(true) == null)
+                {
+                    var h = new GameObject("MissionStash");
+                    h.transform.SetParent(w.transform, false);
+                    h.transform.localPosition = new Vector3(0f, FloorY + 0.003f, -half + 2.5f);
+                    h.AddComponent<MissionStash>();
+                    if (M_("Mission_Hatch") != null) AddModel(M_("Mission_Hatch"), h.transform, "Model_Hatch", Vector3.zero, Quaternion.identity, Vector3.one);
+                    else Box("HatchBox", h.transform, new Vector3(0f, 0.012f, 0f), new Vector3(0.68f, 0.024f, 0.68f), M["Wood"], false);
+                }
+            }
+            PrefabUtility.SaveAsPrefabAsset(root, TrainPath);
+        }
+        finally { PrefabUtility.UnloadPrefabContents(root); }
+    }
+
+    // =====================================================================
+    // EFEKTLER: vagon kopma kıvılcımı + kırık parçalar (Blender: fx.py)
+    // =====================================================================
+    const string FxDir = RootDir + "/Art/Models/Fx";
+
+    static void UpgradeFx()
+    {
+        var defs = new (string name, Color c, float metal, float smooth)[]
+        {
+            ("FxIron", new Color(0.13f, 0.13f, 0.14f), 0.8f, 0.5f),
+            ("FxRust", new Color(0.36f, 0.15f, 0.07f), 0.4f, 0.2f),
+            ("FxSteel", new Color(0.5f, 0.5f, 0.5f), 0.9f, 0.65f),
+            ("FxWood", new Color(0.36f, 0.22f, 0.11f), 0f, 0.2f),
+            ("FxSparkGlow", new Color(1f, 0.62f, 0.18f), 0f, 0.5f),
+        };
+        string[] debrisNames = { "Fx_Debris_Hook", "Fx_Debris_Link", "Fx_Debris_Bolt", "Fx_Debris_Plate", "Fx_Debris_Splinter" };
+        bool have = Load($"{FxDir}/Fx_Spark.fbx") != null;
+        if (!have) Debug.LogWarning("BRAKEMAN: efekt modelleri yok (Blender'da fx.py çalıştır) — yedek kıvılcım/parça kullanılacak.");
+        else
+        {
+            SetupImportMats($"{FxDir}/Fx_Spark.fbx", defs, "Fx");
+            foreach (var n in debrisNames) if (Load($"{FxDir}/{n}.fbx") != null) SetupImportMats($"{FxDir}/{n}.fbx", defs, "Fx");
+        }
+
+        // kıvılcım malzemesi: parçacık rengini alan, parlak (bloom'da yanar)
+        EnsureFolder(MatDir + "/Fx");
+        string sparkMatPath = MatDir + "/Fx/Fx_Spark.mat";
+        var sparkMat = AssetDatabase.LoadAssetAtPath<Material>(sparkMatPath);
+        if (sparkMat == null)
+        {
+            var sh = Shader.Find("Universal Render Pipeline/Particles/Unlit");
+            if (sh != null)
+            {
+                sparkMat = new Material(sh);
+                sparkMat.SetColor("_BaseColor", new Color(3f, 3f, 3f, 1f));
+                AssetDatabase.CreateAsset(sparkMat, sparkMatPath);
+            }
+        }
+
+        var root = PrefabUtility.LoadPrefabContents(TrainPath);
+        try
+        {
+            var fx = Ensure<TrainFx>(root);
+            if (fx.sparkMaterial == null) fx.sparkMaterial = sparkMat;
+            if (fx.sparkMesh == null && have)
+                foreach (var o in AssetDatabase.LoadAllAssetsAtPath($"{FxDir}/Fx_Spark.fbx"))
+                    if (o is Mesh m) { fx.sparkMesh = m; break; }
+            if ((fx.debris == null || fx.debris.Length == 0) && have)
+            {
+                var list = new List<GameObject>();
+                foreach (var n in debrisNames) { var g = Load($"{FxDir}/{n}.fbx"); if (g != null) list.Add(g); }
+                fx.debris = list.ToArray();
+            }
+            PrefabUtility.SaveAsPrefabAsset(root, TrainPath);
+        }
+        finally { PrefabUtility.UnloadPrefabContents(root); }
+    }
+
+    // =====================================================================
+    // İŞARET FİŞEĞİ TABANCASI (Blender: flaregun.py) — Nişancı'nın birinci şahıs görüntüsü
+    // =====================================================================
+    static void UpgradeFlareGun()
+    {
+        string gunPath = RootDir + "/Art/Models/Weapons/FlareGun.fbx", shellPath = RootDir + "/Art/Models/Weapons/Flare_Shell.fbx";
+        if (Load(gunPath) == null) { Debug.LogWarning("BRAKEMAN: fişek tabancası yok (Blender'da flaregun.py çalıştır)."); return; }
+        var defs = new (string name, Color c, float metal, float smooth)[]
+        {
+            ("FGOrange", new Color(0.85f, 0.3f, 0.05f), 0.1f, 0.55f),
+            ("FGGrip", new Color(0.06f, 0.055f, 0.05f), 0f, 0.25f),
+            ("FGSteel", new Color(0.34f, 0.34f, 0.35f), 0.9f, 0.65f),
+            ("FGBore", new Color(0.02f, 0.02f, 0.02f), 0.5f, 0.4f),
+            ("FGShellRed", new Color(0.6f, 0.05f, 0.04f), 0f, 0.3f),
+            ("FGBrass", new Color(0.78f, 0.58f, 0.25f), 0.95f, 0.7f),
+            ("FGShellCap", new Color(0.85f, 0.82f, 0.75f), 0f, 0.4f),
+        };
+        SetupImportMats(gunPath, defs, "Flare");
+        if (Load(shellPath) != null) SetupImportMats(shellPath, defs, "Flare");
+        var root = PrefabUtility.LoadPrefabContents(PlayerPath);
+        try
+        {
+            var pc = root.GetComponent<PlayerController>();
+            if (pc != null)
+            {
+                if (pc.flareGunModel == null) pc.flareGunModel = Load(gunPath);
+                if (pc.flareShellModel == null) pc.flareShellModel = Load(shellPath);
+            }
+            PrefabUtility.SaveAsPrefabAsset(root, PlayerPath);
+        }
+        finally { PrefabUtility.UnloadPrefabContents(root); }
+    }
 
     static void UpgradeExterior()
     {

@@ -28,7 +28,17 @@ public class FogSystem : NetworkBehaviour
     bool caughtAnnounced;
     int lastBand;
 
-    public float Speed => baseSpeed + speedGain * Mathf.Clamp01(TrainController.CurrentDistance / finalDistance);
+    public float Speed => (baseSpeed + speedGain * Mathf.Clamp01(TrainController.CurrentDistance / finalDistance)) * (Time.time < slowUntil ? 0.4f : 1f);
+
+    float slowUntil, flareClear;
+
+    /// <summary>Sunucu: işaret fişeği — sisi geri iter ve bir süre yavaşlatır.</summary>
+    public void Repel(float meters, float seconds)
+    {
+        if (!IsServer) return;
+        FogDistance.Value -= meters;
+        slowUntil = Time.time + seconds;
+    }
 
     /// <summary>Trenin arka ucunun mutlak mesafesi.</summary>
     public static float TrainRearDistance
@@ -75,7 +85,10 @@ public class FogSystem : NetworkBehaviour
         // Görsel (herkes)
         if (wall != null) wall.transform.position = new Vector3(0f, 25f, WorldZ - 15f);
         float closeness = 1f - Mathf.Clamp01(Gap / 250f);
-        RenderSettings.fogDensity = Mathf.Lerp(clearDensity, thickDensity, closeness * closeness);
+        float density = Mathf.Lerp(clearDensity, thickDensity, closeness * closeness);
+        // fişek ışığı sisi dağıtır (yumuşak geçiş)
+        flareClear = Mathf.MoveTowards(flareClear, FlareShot.FogClear, Time.deltaTime * 0.8f);
+        RenderSettings.fogDensity = Mathf.Lerp(density, clearDensity * 0.45f, flareClear * 0.85f);
 
         if (!IsServer || !RoleManager.IsPlaying) return;
         float dt = Time.deltaTime;

@@ -67,6 +67,7 @@ public partial class GameUI
     Text endTitle, endKicker, endWait;
     Image endIcon;
     Text[] endStatValue;
+    Text endMission;
     UiButton restartBtn;
     Text upgradeScrap, upgradeRare;
     UiButton[] upgradeBtn;
@@ -408,6 +409,9 @@ public partial class GameUI
         // Sis yaklaşınca kenarlar griye boğulur
         fogEdge = Img(hud, "FogEdge", Spr("vignette"), Color.clear);
         fogEdge.rectTransform.Fill(-200, -200, -200, -200);
+        // Isırıldıysan kenarlar yeşile çalar, nabız gibi atar
+        infectEdge = Img(hud, "InfectEdge", Spr("vignette"), Color.clear);
+        infectEdge.rectTransform.Fill(-160, -160, -160, -160);
 
         BuildRoleCard(hud);
         BuildRoute(hud);
@@ -417,6 +421,7 @@ public partial class GameUI
         BuildMap(hud);
         BuildAmmo(hud);
         BuildStamina(hud);
+        BuildMission(hud);
 
         // Uyarı şeridi
         var w = CardPanel(hud, "Warning", new Color(0.2f, 0.05f, 0.04f, 0.9f));
@@ -757,6 +762,39 @@ public partial class GameUI
         staminaBar.root.Place(BC, BC, new Vector2(0f, 12f), new Vector2(488f, 12f));
     }
 
+    // Gizli görev kartı (sadece görev sahibi görür) — rol kartının altında
+    Image infectEdge, missionIcon;
+    GameObject missionRoot;
+    Text missionTitle, missionBody, missionStatus;
+    Bar missionReveal;
+
+    void BuildMission(RectTransform hud)
+    {
+        var card = CardPanel(hud, "Mission", new Color(0.03f, 0.035f, 0.04f, 0.86f), new Color(1f, 0.78f, 0.3f, 0.25f));
+        card.Place(TL, TL, new Vector2(28f, -228f), new Vector2(470f, 158f));
+        missionRoot = card.gameObject;
+        var sq = Img(card, "IconBg", Cut, new Color(1f, 0.78f, 0.3f, 0.14f));
+        sq.rectTransform.Place(TL, TL, new Vector2(16f, -16f), new Vector2(48f, 48f));
+        missionIcon = IconImg(sq.rectTransform, "gem", Accent, 30f);
+        missionIcon.rectTransform.Center(Vector2.zero, new Vector2(30f, 30f));
+        var k = Label(card, "Kicker", "GİZLİ GÖREV  ·  SADECE SEN GÖRÜYORSUN", Bold, 15, Muted);
+        k.rectTransform.Place(TL, TL, new Vector2(78f, -14f), new Vector2(380f, 20f));
+        missionTitle = Label(card, "Title", "", Head, 34, Ink);
+        missionTitle.rectTransform.Place(TL, TL, new Vector2(77f, -32f), new Vector2(380f, 36f));
+        missionBody = Label(card, "Body", "", Body, 17, Muted, TextAnchor.UpperLeft);
+        missionBody.rectTransform.Place(TL, TL, new Vector2(18f, -74f), new Vector2(436f, 50f));
+        missionBody.horizontalOverflow = HorizontalWrapMode.Wrap;
+        missionBody.verticalOverflow = VerticalWrapMode.Truncate;
+        missionBody.resizeTextForBestFit = true;
+        missionBody.resizeTextMinSize = 13;
+        missionBody.resizeTextMaxSize = 17;
+        missionStatus = Label(card, "Status", "", Bold, 16, Accent);
+        missionStatus.rectTransform.Place(BL, BL, new Vector2(18f, 12f), new Vector2(436f, 22f));
+        missionReveal = MakeBar(card, "Reveal", new Vector2(436f, 5f));
+        missionReveal.root.Place(BC, BC, new Vector2(0f, 5f), new Vector2(436f, 5f));
+        missionRoot.SetActive(false);
+    }
+
     void BuildAmmo(RectTransform hud)
     {
         var card = CardPanel(hud, "Ammo", new Color(0.03f, 0.035f, 0.04f, 0.82f), new Color(1f, 1f, 1f, 0.08f));
@@ -782,8 +820,8 @@ public partial class GameUI
         f.rectTransform.Place(ML, ML, new Vector2(350f, 10f), new Vector2(30f, 30f));
         ammoFlares = Label(card, "Flares", "3", Head, 42, Ink, TextAnchor.MiddleLeft);
         ammoFlares.rectTransform.Place(ML, ML, new Vector2(388f, 12f), new Vector2(60f, 44f));
-        var g = Label(card, "G", "FİŞEK  ·  G", Bold, 16, Muted);
-        g.rectTransform.Place(ML, ML, new Vector2(350f, -24f), new Vector2(100f, 20f));
+        var g = Label(card, "G", "FİŞEK · G (açıkta)", Bold, 14, Muted);
+        g.rectTransform.Place(ML, ML, new Vector2(346f, -24f), new Vector2(112f, 20f));
     }
 
     // =====================================================================
@@ -834,6 +872,10 @@ public partial class GameUI
             endStatValue[i] = Label(c, "Val", "", Head, 86, Ink);
             endStatValue[i].rectTransform.Place(BL, BL, new Vector2(24f, 16f), new Vector2(290f, 100f));
         }
+
+        // gizli görev açıklaması
+        endMission = Label(panel, "Mission", "", Bold, 26, Ink, TextAnchor.MiddleCenter);
+        endMission.rectTransform.Center(new Vector2(0f, -165f), new Vector2(1500f, 40f));
 
         restartBtn = Btn(panel, "Yeniden başla", "play", BtnStyle.Primary, new Vector2(400f, 76f), () => RoleManager.Instance?.RestartRpc());
         restartBtn.GetComponent<RectTransform>().Center(new Vector2(-215f, -250f), new Vector2(400f, 76f));

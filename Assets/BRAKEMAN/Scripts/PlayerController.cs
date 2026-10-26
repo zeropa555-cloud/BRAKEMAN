@@ -24,6 +24,12 @@ public class PlayerController : NetworkBehaviour
     public Camera playerCamera;
     [Tooltip("Nişancı'nın elindeki tüfek modeli (Art/Models/Weapons/Rifle). Boşsa basit kutu tüfek.")]
     public GameObject rifleModel;
+    [Tooltip("İşaret fişeği tabancası (Blender: flaregun.py) — parçaları FlareGun_Frame / _Barrel / _Hammer.")]
+    public GameObject flareGunModel;
+    [Tooltip("Fişek kartuşu (Flare_Shell).")]
+    public GameObject flareShellModel;
+    [Tooltip("Fişek tabancasının namlusu açılırken döneceği açı (ters açılıyorsa eksi yap).")]
+    public float flareOpenAngle = 52f;
     [Tooltip("Taşınan kömür kovası modeli (Art/Models/Coal/CoalBucket). Boşsa siyah kutu.")]
     public GameObject coalModel;
     [Tooltip("Birinci şahıs tüfeğin kameraya göre yeri / dönüşü (elle ayarlanabilir).")]
@@ -181,6 +187,7 @@ public class PlayerController : NetworkBehaviour
         All.Remove(this);
         if (handL != null) Destroy(handL);   // eller sahnede (kameraya bağlı değil)
         if (handR != null) Destroy(handR);
+        if (flareShell != null) Destroy(flareShell);
         base.OnDestroy();
     }
 
@@ -224,6 +231,7 @@ public class PlayerController : NetworkBehaviour
     {
         if (!IsSpawned || !IsOwner || playerCamera == null) return;
         UpdateHands();   // tren hareketinden sonra: eller basamakta titremesin
+        UpdateShake();
         Vector3 cam = playerCamera.transform.position;
         foreach (var other in CharacterCollision.All)
         {
@@ -240,6 +248,28 @@ public class PlayerController : NetworkBehaviour
         }
     }
 
+    // ---------------- Ekran sarsıntısı (vagon kopması, çarpışma) ----------------
+    float shake;
+
+    /// <summary>Ekranı sars (0..1). Üst üste gelirse en güçlüsü geçerli.</summary>
+    public void AddShake(float amount) => shake = Mathf.Clamp01(Mathf.Max(shake, amount));
+
+    void UpdateShake()
+    {
+        var ct = playerCamera.transform;
+        if (shake <= 0.001f)
+        {
+            if (ct.localPosition != Vector3.zero) ct.localPosition = Vector3.zero;
+            if (ct.localRotation != Quaternion.identity) ct.localRotation = Quaternion.identity;
+            shake = 0f;
+            return;
+        }
+        float t = Time.time * 28f, k = shake * shake;
+        ct.localPosition = new Vector3(Mathf.PerlinNoise(t, 0.1f) - 0.5f, Mathf.PerlinNoise(0.7f, t) - 0.5f, 0f) * (0.14f * k);
+        ct.localRotation = Quaternion.Euler((Mathf.PerlinNoise(t, 5.3f) - 0.5f) * 5f * k, (Mathf.PerlinNoise(9.1f, t) - 0.5f) * 3f * k, (Mathf.PerlinNoise(t, 2.2f) - 0.5f) * 7f * k);
+        shake = Mathf.MoveTowards(shake, 0f, Time.deltaTime * 0.9f);
+    }
+
     // ---------------- Bakış ----------------
     void Look(bool blocked)
     {
@@ -247,6 +277,12 @@ public class PlayerController : NetworkBehaviour
         var mouse = Mouse.current;
         if (mouse == null) return;
         Vector2 d = mouse.delta.ReadValue() * mouseSensitivity;
+        float sway = SecretMission.LocalSway;   // ısırıldıysan nişan kayar
+        if (sway > 0.01f)
+        {
+            float t = Time.time * 0.6f;
+            d += new Vector2(Mathf.PerlinNoise(t, 3.1f) - 0.5f, Mathf.PerlinNoise(7.7f, t) - 0.5f) * (sway * 22f * Time.deltaTime);
+        }
         transform.Rotate(0f, d.x, 0f);
         pitch = Mathf.Clamp(pitch - d.y, -85f, 85f);
         if (cameraRoot != null) cameraRoot.localEulerAngles = new Vector3(pitch, 0f, 0f);
@@ -266,13 +302,13 @@ public class PlayerController : NetworkBehaviour
             if (kb.sKey.isPressed) input.y -= 1f;
             if (kb.dKey.isPressed) input.x += 1f;
             if (kb.aKey.isPressed) input.x -= 1f;
-            sprint = kb.leftShiftKey.isPressed && !exhausted && stamina > 1f;
+            sprint = kb.leftShiftKey.isPressed && !exhausted && stamina > 1f && !SecretMission.LocalNoSprint;
             jump = kb.spaceKey.wasPressedThisFrame;
         }
         input = Vector2.ClampMagnitude(input, 1f);
         sprinting = sprint && input.sqrMagnitude > 0.01f;
 
-        float speed = sprint ? sprintSpeed : walkSpeed;
+        float speed = (sprint ? sprintSpeed : walkSpeed) * SecretMission.LocalSpeedMul;
         Vector3 move = (transform.right * input.x + transform.forward * input.y) * speed;
         bool grounded = cc.isGrounded;
 
@@ -694,7 +730,8 @@ public class PlayerController : NetworkBehaviour
     {
         bool isGunner = RoleManager.IsPlaying && RoleManager.LocalRole == PlayerRole.Nisanci;
         if (isGunner && gunVisual == null) CreateGunVisual();
-        bool rifleOut = isGunner && !KnifeOut.Value && !climbingNow;   // merdivende eller boş
+        bool rifleOut = isGunner && !KnifeOut.Value && !climbingNow && !SecretMission.LocalHandsBusy && !FlareBusy;   // merdivende / elinde görev eşyası / fişek tabancası varken eller dolu
+        UpdateFlare(blocked);
         if (gunVisual != null && gunVisual.activeSelf != rifleOut) gunVisual.SetActive(rifleOut);
 
         // Dürbün: sağ tık basılıyken yakınlaş (sadece Dürbün geliştirmesi varsa)
@@ -717,7 +754,9 @@ public class PlayerController : NetworkBehaviour
             Vector3 bob = new Vector3(Mathf.Sin(gunBob) * 0.008f, Mathf.Abs(Mathf.Cos(gunBob)) * 0.01f, 0f) * bobAmt;
             gunVisual.transform.localPosition = Vector3.Lerp(rifleViewPos, AimPos, zoomT) + bob * (1f - zoomT) + new Vector3(0f, 0.012f, -0.075f) * k;
             gunVisual.transform.localRotation = Quaternion.Euler(rifleViewEuler + new Vector3(-10f * k, 0f, 2f * k));
+            RifleAction();
         }
+        else if (reloadHand != null && reloadHand.activeSelf) reloadHand.SetActive(false);
 
         if (recoil > 0f)
         {
@@ -734,18 +773,22 @@ public class PlayerController : NetworkBehaviour
         var mouse = Mouse.current;
         var kb = Keyboard.current;
 
-        if (!isGunner || KnifeOut.Value || climbingNow) return; // yakın dövüş / bıçak: MeleeUpdate
+        if (!isGunner || KnifeOut.Value || climbingNow || SecretMission.LocalHandsBusy) return; // yakın dövüş / bıçak: MeleeUpdate
 
-        if (kb != null && kb.gKey.wasPressedThisFrame && a.Flares.Value > 0)
+        // G: fişek tabancası — sadece dışarıda (çatı, vagon arası, platform, yer)
+        if (kb != null && kb.gKey.wasPressedThisFrame && !FlareBusy && !a.Reloading)
         {
-            var ct = playerCamera.transform;
-            a.FlareRpc(TrainBody.ToLocal(ct.position), ct.forward);
+            if (a.Flares.Value <= 0) ShowNotice("Fişek kalmadı — mermi sandığından al", 2f);
+            else if (Armory.UnderRoof(playerCamera.transform.position)) ShowNotice("Fişek sadece dışarıda atılır — çatıya, vagon arasına ya da platforma çık", 2.8f);
+            else StartFlare();
         }
+        if (FlareBusy) return;   // fişek sırası bitene kadar tüfek yok
         if (mouse != null && mouse.leftButton.wasPressedThisFrame && a.Mag.Value > 0 && !a.Reloading)
         {
             var t = playerCamera.transform;
             a.FireRpc(TrainBody.ToLocal(t.position), t.forward);
             ShootCount.Value++;
+            actionT = 0f; ejected = false;                       // levye çekilir, sürgü açılır, kovan fırlar
             bool brake = Supplies.Has(UpgradeType.NamluFreni); // namlu freni: az teper
             gunKick = brake ? 0.6f : 1f;
             pitch = Mathf.Clamp(pitch - (brake ? 0.8f : 1.5f), -85f, 85f);
@@ -755,6 +798,153 @@ public class PlayerController : NetworkBehaviour
         if (kb != null && kb.rKey.wasPressedThisFrame) a.ReloadRpc();
     }
 
+    // ---------------- İşaret fişeği: çek, namluyu kır, fişeği yerleştir, kapat, havaya kaldır, ateşle ----------------
+    GameObject flareView, flareShell, flareHand;
+    Transform flareBarrel, flareHammer;
+    Quaternion flareBarrel0, flareHammer0;
+    float flareT = -1f;
+    bool flareFired;
+    const float FlareLen = 2.7f, FlareFireAt = 1.78f;
+    public bool FlareBusy => flareT >= 0f;
+
+    void StartFlare()
+    {
+        flareT = 0f;
+        flareFired = false;
+    }
+
+    static float Seg(float t, float a, float b) { float u = Mathf.Clamp01((t - a) / (b - a)); return u * u * (3f - 2f * u); }
+
+    void UpdateFlare(bool blocked)
+    {
+        if (flareT < 0f || IsDead.Value || climbingNow || playerCamera == null)
+        {
+            if (flareT >= 0f) EndFlare();
+            return;
+        }
+        if (flareView == null)
+        {
+            if (flareGunModel != null) flareView = ViewInstance(flareGunModel, "FlareGun_View");
+            else
+            {
+                flareView = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                Destroy(flareView.GetComponent<Collider>());
+                flareView.transform.SetParent(playerCamera.transform, false);
+                flareView.transform.localScale = new Vector3(0.04f, 0.06f, 0.2f);
+                flareView.GetComponent<Renderer>().material.SetColor("_BaseColor", new Color(0.85f, 0.3f, 0.05f));
+            }
+            foreach (var t in flareView.GetComponentsInChildren<Transform>(true))
+            {
+                if (t.name == "FlareGun_Barrel") flareBarrel = t;
+                else if (t.name == "FlareGun_Hammer") flareHammer = t;
+            }
+            if (flareBarrel != null) flareBarrel0 = flareBarrel.localRotation;
+            if (flareHammer != null) flareHammer0 = flareHammer.localRotation;
+        }
+        if (!flareView.activeSelf) flareView.SetActive(true);
+
+        flareT += Time.deltaTime;
+        float t1 = flareT;
+        var cam = playerCamera.transform;
+
+        // --- tabancanın kameraya göre pozu ---
+        Vector3 pLow = new Vector3(0.22f, -0.48f, 0.28f), pHold = new Vector3(0.14f, -0.17f, 0.36f),
+                pLoad = new Vector3(0.1f, -0.19f, 0.33f), pUp = new Vector3(0.16f, -0.02f, 0.42f);
+        Vector3 eHold = new Vector3(-6f, -4f, 0f), eLoad = new Vector3(-22f, -28f, -38f), eUp = new Vector3(-58f, -6f, 4f);
+        float draw = Seg(t1, 0f, 0.25f), toLoad = Seg(t1, 0.25f, 0.5f), fromLoad = Seg(t1, 1.12f, 1.32f),
+              raise = Seg(t1, 1.32f, 1.65f), lower = Seg(t1, 2.25f, FlareLen);
+        Vector3 pos = Vector3.Lerp(pLow, pHold, draw);
+        pos = Vector3.Lerp(pos, pLoad, toLoad * (1f - fromLoad));
+        pos = Vector3.Lerp(pos, pUp, raise);
+        Quaternion rot = Quaternion.Euler(eHold);
+        rot = Quaternion.Slerp(rot, Quaternion.Euler(eLoad), toLoad * (1f - fromLoad));
+        rot = Quaternion.Slerp(rot, Quaternion.Euler(eUp), raise);
+        // ateşte tepme
+        float kick = t1 >= FlareFireAt ? Mathf.Exp(-(t1 - FlareFireAt) * 9f) * (t1 - FlareFireAt < 0.04f ? (t1 - FlareFireAt) / 0.04f : 1f) : 0f;
+        pos += new Vector3(0f, 0.03f, -0.06f) * kick;
+        rot *= Quaternion.Euler(-14f * kick, 0f, 3f * kick);
+        // indirip kaldır
+        pos = Vector3.Lerp(pos, pLow, lower);
+        flareView.transform.localPosition = pos;
+        flareView.transform.localRotation = rot;
+
+        // --- namlu kırılır (aç / kapat), horoz kurulur ---
+        float open = Seg(t1, 0.28f, 0.5f) * (1f - Mathf.Clamp01((t1 - 1.12f) / 0.12f));   // kapanış hızlı (şak)
+        if (flareBarrel != null) flareBarrel.localRotation = flareBarrel0 * Quaternion.Euler(flareOpenAngle * open, 0f, 0f);
+        float cock = Seg(t1, 1.6f, 1.72f) * (t1 < FlareFireAt ? 1f : 0f);
+        if (flareHammer != null) flareHammer.localRotation = flareHammer0 * Quaternion.Euler(-35f * cock, 0f, 0f);
+
+        // --- sol el: cepten fişeği alıp hazneye iter ---
+        bool handOn = t1 > 0.42f && t1 < 1.3f;
+        if (handOn && flareHand == null && handModel != null)
+        {
+            flareHand = Instantiate(handModel, cam, false);
+            flareHand.name = "FlareHand";
+            flareHand.transform.localScale = new Vector3(-1f, 1f, 1f);   // sol el
+            foreach (var c in flareHand.GetComponentsInChildren<Collider>(true)) Destroy(c);
+            foreach (var r in flareHand.GetComponentsInChildren<Renderer>(true)) r.shadowCastingMode = ShadowCastingMode.Off;
+        }
+        if (flareShell == null && t1 > 0.42f && t1 < FlareFireAt)
+        {
+            flareShell = flareShellModel != null ? Instantiate(flareShellModel) : GameObject.CreatePrimitive(PrimitiveType.Capsule);
+            flareShell.name = "FlareShell_View";
+            if (flareShellModel == null) flareShell.transform.localScale = new Vector3(0.03f, 0.035f, 0.03f);
+            foreach (var c in flareShell.GetComponentsInChildren<Collider>(true)) Destroy(c);
+            foreach (var r in flareShell.GetComponentsInChildren<Renderer>(true)) r.shadowCastingMode = ShadowCastingMode.Off;
+        }
+        if (flareHand != null && flareHand.activeSelf != handOn) flareHand.SetActive(handOn);
+        if (flareShell != null)
+        {
+            Transform bt = flareBarrel != null ? flareBarrel : flareView.transform;
+            // hazne (namlu ekseninde): içeride / hemen arkasında
+            Vector3 inChamber = bt.TransformPoint(new Vector3(0f, 0.028f, -0.0415f));
+            Vector3 behind = bt.TransformPoint(new Vector3(0f, 0.028f, -0.13f));
+            Vector3 pocket = cam.TransformPoint(new Vector3(-0.16f, -0.42f, 0.25f));
+            float bring = Seg(t1, 0.45f, 0.85f), push = Seg(t1, 0.85f, 1.05f);
+            Vector3 sp = Vector3.Lerp(pocket, behind, bring);
+            sp = Vector3.Lerp(sp, inChamber, push);
+            Quaternion sr = Quaternion.Slerp(cam.rotation * Quaternion.Euler(70f, 0f, 0f), bt.rotation, bring);
+            if (t1 > 1.05f) { sp = inChamber; sr = bt.rotation; }
+            flareShell.transform.SetPositionAndRotation(sp, sr);
+            if (flareHand != null && handOn)
+            {
+                Vector3 f = sr * Vector3.forward;
+                Vector3 hp = sp - f * (t1 > 1.05f ? 0.12f + (t1 - 1.05f) * 0.6f : 0.075f) - cam.right * 0.025f - cam.up * 0.012f;
+                flareHand.transform.SetPositionAndRotation(hp, Quaternion.LookRotation(f, cam.up) * Quaternion.Euler(0f, 0f, 90f));
+            }
+        }
+
+        // --- ateş ---
+        if (!flareFired && t1 >= FlareFireAt)
+        {
+            flareFired = true;
+            var a = Armory.Instance;
+            Transform bt = flareBarrel != null ? flareBarrel : flareView.transform;
+            Vector3 muzzle = bt.TransformPoint(new Vector3(0f, 0.028f, 0.155f));
+            Vector3 up = cam.forward; up.y = 0f;
+            Vector3 dir = (up.normalized * 0.32f + Vector3.up).normalized;   // havaya, baktığın tarafa hafif eğik
+            if (a != null) a.FlareRpc(TrainBody.ToLocal(cam.position), dir);
+            ShotFx.MuzzleFlash(muzzle, new Color(1f, 0.35f, 0.2f), 9f);
+            if (flareShell != null) { Destroy(flareShell); flareShell = null; }
+            pitch = Mathf.Clamp(pitch - 4f, -85f, 85f);
+            recoil += 4f;
+            if (cameraRoot != null) cameraRoot.localEulerAngles = new Vector3(pitch, 0f, 0f);
+            AddShake(0.25f);
+        }
+
+        if (flareT >= FlareLen) EndFlare();
+    }
+
+    void EndFlare()
+    {
+        flareT = -1f;
+        if (flareView != null) flareView.SetActive(false);
+        if (flareHand != null) flareHand.SetActive(false);
+        if (flareShell != null) { Destroy(flareShell); flareShell = null; }
+        if (flareBarrel != null) flareBarrel.localRotation = flareBarrel0;
+        if (flareHammer != null) flareHammer.localRotation = flareHammer0;
+    }
+
     // ---------------- Dayanıklılık (stamina) + yakın dövüş ----------------
     float stamina = -1f, staminaRegenAt, nextSwing, swingT = 1f, swingDur = 0.3f, swingPower = 1f, bayonetBusy;
     bool exhausted, sprinting;
@@ -762,7 +952,7 @@ public class PlayerController : NetworkBehaviour
     GameObject meleeView, knifeView, gunBayonet;
     MeleeKind meleeViewKind = (MeleeKind)255;
 
-    public float StaminaMax => MeleeStats.MaxStamina(RoleManager.IsPlaying ? RoleManager.LocalRole : PlayerRole.None);
+    public float StaminaMax => MeleeStats.MaxStamina(RoleManager.IsPlaying ? RoleManager.LocalRole : PlayerRole.None) * SecretMission.LocalStaminaMul;
     public float Stamina01 => stamina < 0f ? 1f : Mathf.Clamp01(stamina / StaminaMax);
     public bool Exhausted => exhausted;
     public MeleeKind CurrentMelee { get; private set; }
@@ -785,12 +975,12 @@ public class PlayerController : NetworkBehaviour
         stamina = Mathf.Min(stamina, max);
         if (sprinting)
         {
-            stamina -= 14f * dt;
+            stamina -= 14f * dt * SecretMission.LocalSprintCostMul;
             staminaRegenAt = Time.time + 0.6f;
             if (stamina <= 0f) { stamina = 0f; exhausted = true; }
         }
         else if (Time.time >= staminaRegenAt)
-            stamina = Mathf.Min(max, stamina + (exhausted ? 15f : 24f) * dt);
+            stamina = Mathf.Min(max, stamina + (exhausted ? 15f : 24f) * dt * SecretMission.LocalRegenMul);
         if (exhausted && stamina >= max * 0.3f) exhausted = false;
     }
 
@@ -823,12 +1013,13 @@ public class PlayerController : NetworkBehaviour
             }
         }
 
-        MeleeKind kind = gunner ? (KnifeOut.Value ? MeleeKind.Sungu : BayonetOn.Value ? MeleeKind.SunguTufek : MeleeKind.Yumruk)
-                       : (Holstered.Value || CarryingCoal.Value) ? MeleeKind.Yumruk : MeleeStats.ForRole(role);
+        bool busy = SecretMission.LocalHandsBusy || FlareBusy;   // elinde paket / VIP'nin yemeği / fişek tabancası
+        MeleeKind kind = gunner ? (KnifeOut.Value && !busy ? MeleeKind.Sungu : BayonetOn.Value ? MeleeKind.SunguTufek : MeleeKind.Yumruk)
+                       : (Holstered.Value || CarryingCoal.Value || busy) ? MeleeKind.Yumruk : MeleeStats.ForRole(role);
         CurrentMelee = kind;
         UpdateMeleeView(kind, gunner);
 
-        if (blocked || playerCamera == null || IsDead.Value || !RoleManager.IsPlaying || climbingNow) return;
+        if (blocked || playerCamera == null || IsDead.Value || !RoleManager.IsPlaying || climbingNow || busy) return;
         var a = Armory.Instance;
         if (a == null) return;
         // Nişancı: tüfek elindeyken V (süngü takılıysa dürt, değilse dipçik); bıçak elindeyken sol tık
@@ -931,7 +1122,7 @@ public class PlayerController : NetworkBehaviour
             if (knifeView == null) { knifeView = ViewInstance(bayonetModel, "Knife_View"); knifeView.SetActive(false); }
 
             // bıçak elde (2): sağ altta tutulur, sol tıkla ileri saplar
-            bool knife = KnifeOut.Value && !IsDead.Value && RoleManager.IsPlaying && !climbingNow;
+            bool knife = KnifeOut.Value && !IsDead.Value && RoleManager.IsPlaying && !climbingNow && !SecretMission.LocalHandsBusy;
             if (knifeView.activeSelf != knife) knifeView.SetActive(knife);
             if (knife)
             {
@@ -956,6 +1147,103 @@ public class PlayerController : NetworkBehaviour
 
     /// <summary>Süngünün tüfekteki yeri (Rifle modelinde namlu ağzının altı).</summary>
     public static readonly Vector3 BayonetMount = new Vector3(0f, 0.021f, 0.718f);
+
+    // ---------------- Tüfek mekanizması: levye + sürgü + kovan, doldurma animasyonu ----------------
+    Transform leverT, boltT;
+    Quaternion leverRot0;
+    Vector3 boltPos0;
+    float actionT = 1f, reloadBlend, reloadCycle;
+    bool ejected, wasReloading;
+    GameObject reloadHand, reloadRound;
+
+    /// <summary>Tüfeğin namlu ağzı (dünya). Atış izi buradan başlar.</summary>
+    public bool TryGetMuzzle(out Vector3 muzzle)
+    {
+        muzzle = Vector3.zero;
+        if (gunVisual == null || !gunVisual.activeInHierarchy) return false;
+        float z = Supplies.Has(UpgradeType.NamluFreni) ? 0.83f : 0.76f;
+        muzzle = gunVisual.transform.TransformPoint(new Vector3(0f, 0.056f, z));
+        return true;
+    }
+
+    static Transform FindChild(Transform r, string n)
+    {
+        foreach (var t in r.GetComponentsInChildren<Transform>(true)) if (t.name == n) return t;
+        return null;
+    }
+
+    void RifleAction()
+    {
+        if (leverT == null && boltT == null)
+        {
+            leverT = FindChild(gunVisual.transform, "Rifle_Lever");
+            boltT = FindChild(gunVisual.transform, "Rifle_Bolt");
+            if (leverT != null) leverRot0 = leverT.localRotation;
+            if (boltT != null) boltPos0 = boltT.localPosition;
+        }
+        var a = Armory.Instance;
+        bool reloading = a != null && a.Reloading;
+        if (wasReloading && !reloading) { actionT = 0f; ejected = true; }   // doldurunca levye bir kez çekilir (kovan yok)
+        wasReloading = reloading;
+
+        // levye döngüsü: aç (aşağı) - kapat, ~0.45 sn
+        actionT = Mathf.Min(1f, actionT + Time.deltaTime / 0.45f);
+        float open = actionT < 1f ? Mathf.Sin(Mathf.Clamp01((actionT - 0.12f) / 0.88f) * Mathf.PI) : 0f;
+        if (leverT != null) leverT.localRotation = leverRot0 * Quaternion.Euler(-48f * open, 0f, 0f);
+        if (boltT != null) boltT.localPosition = boltPos0 + new Vector3(0f, 0f, -0.05f * open);
+        if (!ejected && actionT > 0.38f)
+        {
+            ejected = true;
+            // boş kovan sürgünün açtığı delikten sağa-yukarı fırlar
+            Vector3 port = gunVisual.transform.TransformPoint(new Vector3(0.006f, 0.08f, 0.08f));
+            ShotFx.EjectCasing(port, gunVisual.transform.right, gunVisual.transform.forward, 0.9f);
+        }
+        // levye açılırken tüfek hafifçe aşağı iner
+        gunVisual.transform.localRotation *= Quaternion.Euler(4f * open, 0f, 0f);
+
+        // doldurma: tüfek yana yatar, sol el cebinden fişek alıp yan kapaktan iter (fişek başına bir döngü)
+        reloadBlend = Mathf.MoveTowards(reloadBlend, reloading ? 1f : 0f, Time.deltaTime * 5f);
+        if (reloadBlend > 0.001f)
+        {
+            float rb = reloadBlend * reloadBlend * (3f - 2f * reloadBlend);
+            gunVisual.transform.localPosition += new Vector3(-0.07f, -0.05f, -0.03f) * rb;
+            gunVisual.transform.localRotation *= Quaternion.Euler(10f * rb, -12f * rb, 32f * rb);
+        }
+        bool showHand = reloading && handModel != null && a.Bullet != null;
+        if (showHand && reloadHand == null)
+        {
+            reloadHand = Instantiate(handModel, gunVisual.transform, false);
+            reloadHand.name = "ReloadHand";
+            reloadHand.transform.localScale = new Vector3(-1f, 1f, 1f) / Mathf.Max(0.0001f, gunVisual.transform.lossyScale.x);
+            reloadRound = Instantiate(a.Bullet, reloadHand.transform, false);
+            reloadRound.name = "Round";
+            foreach (var g in new[] { reloadHand, reloadRound })
+            {
+                foreach (var c in g.GetComponentsInChildren<Collider>(true)) Destroy(c);
+                foreach (var r in g.GetComponentsInChildren<Renderer>(true)) r.shadowCastingMode = ShadowCastingMode.Off;
+            }
+            reloadRound.transform.localPosition = new Vector3(0f, -0.045f, 0.11f);
+            reloadRound.transform.localRotation = Quaternion.identity;
+            reloadRound.transform.localScale = Vector3.one * 1.3f;
+        }
+        if (reloadHand != null)
+        {
+            if (reloadHand.activeSelf != showHand) reloadHand.SetActive(showHand);
+            if (showHand)
+            {
+                // bir döngü: cepten (aşağı-sol) yan kapıya (sağ yan, mekanizmanın altı) — it — geri
+                reloadCycle += Time.deltaTime / 0.42f;
+                float c = reloadCycle % 1f;
+                float t = c < 0.45f ? Mathf.SmoothStep(0f, 1f, c / 0.45f) : c < 0.6f ? 1f : Mathf.SmoothStep(1f, 0f, (c - 0.6f) / 0.4f);
+                Vector3 pocket = new Vector3(-0.05f, -0.22f, -0.02f), gate = new Vector3(0.03f, 0.0f, 0.02f);
+                Vector3 push = c >= 0.45f && c < 0.6f ? new Vector3(0f, 0f, 0.03f * Mathf.Sin((c - 0.45f) / 0.15f * Mathf.PI)) : Vector3.zero;
+                reloadHand.transform.localPosition = Vector3.Lerp(pocket, gate, t) + push;
+                reloadHand.transform.localRotation = Quaternion.Euler(-20f, 70f, 0f);
+                if (reloadRound != null) reloadRound.SetActive(c < 0.5f);   // fişek içeri girdi
+            }
+            else reloadCycle = 0f;
+        }
+    }
 
     void CreateGunVisual()
     {
