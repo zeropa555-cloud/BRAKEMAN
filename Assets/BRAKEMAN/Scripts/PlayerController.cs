@@ -29,6 +29,8 @@ public class PlayerController : NetworkBehaviour
     [Tooltip("Birinci şahıs tüfeğin kameraya göre yeri / dönüşü (elle ayarlanabilir).")]
     public Vector3 rifleViewPos = new Vector3(0.16f, -0.16f, 0.3f);
     public Vector3 rifleViewEuler = new Vector3(0f, -2f, 0f);
+    [Tooltip("Birinci şahıs eller (merdivende görünür). Builder doldurur (Art/Models/Weapons/FP_Hand).")]
+    public GameObject handModel;
     [Tooltip("Yakın dövüş aletleri (Art/Models/Weapons/Melee_*). Builder doldurur.")]
     public GameObject shovelModel, wrenchModel, crowbarModel, bayonetModel;
     public AudioListener audioListener;
@@ -206,6 +208,7 @@ public class PlayerController : NetworkBehaviour
         Flashlight(blocked);
         Gunner(blocked);
         MeleeUpdate(blocked);
+        UpdateHands();
         UpdateStamina();
         CheckLeftBehind();
     }
@@ -270,16 +273,58 @@ public class PlayerController : NetworkBehaviour
         float speed = sprint ? sprintSpeed : walkSpeed;
         Vector3 move = (transform.right * input.x + transform.forward * input.y) * speed;
         bool grounded = cc.isGrounded;
-        bool ladder = IsOnLadder();
 
-        if (ladder && !(grounded && input.y <= 0f))
+        // Merdivenin tepesinde çatıya çıkış / çatıdan merdivene iniş: kısa, çarpışmasız geçiş
+        if (mantleT < 1f)
         {
-            // Merdiven: W yukarı, S aşağı
-            verticalVelocity = input.y * climbSpeed;
-            move *= 0.5f;
+            mantleT = Mathf.Min(1f, mantleT + dt / 0.45f);
+            mantleFrom.z += TrainBody.DeltaZ; mantleTo.z += TrainBody.DeltaZ;
+            float e = mantleT * mantleT * (3f - 2f * mantleT);
+            Vector3 mp = Vector3.Lerp(mantleFrom, mantleTo, e);
+            mp.y = Mathf.Lerp(mantleFrom.y, mantleTo.y, Mathf.Clamp01(e * 1.6f)) + Mathf.Sin(e * Mathf.PI) * 0.12f;
+            cc.enabled = false;
+            transform.position = mp;
+            cc.enabled = true;
+            verticalVelocity = 0f;
             lastGroundWasTrain = true;
+            climbingNow = mantleUp;
+            SetClimbing(climbingNow);
+            return;
         }
-        else
+
+        var lad = LadderAt();
+        bool ladder = lad != null;
+        climbingNow = false;
+        if (ladder)
+        {
+            Vector3 lp = lad.transform.position;
+            float top = TrainPosts.RoofTop;
+            Vector3 p0 = transform.position;
+            // çatıdan merdivene doğru yürüyorsa aşağı in
+            if (grounded && p0.y > top - 0.3f && Vector3.Dot(move, Vector3.back) > 0.5f)
+            {
+                StartMantle(new Vector3(lp.x, top - 0.75f, lp.z - 0.45f), false);
+                return;
+            }
+            if (!(grounded && input.y <= 0f) && p0.y < top + 0.2f)
+            {
+                // Merdiven: W yukarı, S aşağı. Merdivenin önünde dur (çatı saçağına takılma)
+                climbingNow = true;
+                verticalVelocity = input.y * climbSpeed;
+                Vector3 hold = new Vector3(lp.x, p0.y, lp.z - 0.45f);
+                move = Vector3.ClampMagnitude((hold - p0) * 8f, 2.5f);
+                lastGroundWasTrain = true;
+                // tepeye geldin: çatıya çık
+                if (input.y > 0f && p0.y > top - 0.35f)
+                {
+                    StartMantle(new Vector3(lp.x, top + 0.05f, lp.z + 0.75f), true);
+                    return;
+                }
+            }
+        }
+        SetClimbing(climbingNow);
+
+        if (!climbingNow)
         {
             if (grounded)
             {
@@ -317,13 +362,78 @@ public class PlayerController : NetworkBehaviour
         }
     }
 
-    bool IsOnLadder()
+    Ladder LadderAt()
     {
         Vector3 p = transform.position;
         var hits = Physics.OverlapCapsule(p + Vector3.up * 0.4f, p + Vector3.up * 1.5f, cc.radius, ~0, QueryTriggerInteraction.Collide);
         foreach (var h in hits)
-            if (h.isTrigger && h.GetComponent<Ladder>() != null) return true;
-        return false;
+            if (h.isTrigger) { var l = h.GetComponent<Ladder>(); if (l != null) return l; }
+        return null;
+    }
+
+    // ---------------- Merdiven: tırmanma durumu + çatıya çıkış ----------------
+    /// <summary>Merdivende tırmanıyor (animasyon + eller için, herkes görür).</summary>
+    public readonly NetworkVariable<bool> Climbing = new NetworkVariable<bool>(false,
+        NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
+    public bool ClimbingLocal => climbingNow;
+    bool climbingNow, mantleUp;
+    float mantleT = 1f;
+    Vector3 mantleFrom, mantleTo;
+    float climbPhase;
+
+    GameObject handL, handR;
+
+    /// <summary>Birinci şahısta merdivene tutunan iki el: tırmandıkça sırayla yukarı uzanır.</summary>
+    void UpdateHands()
+    {
+        if (playerCamera == null || handModel == null) return;
+        bool on = (climbingNow || mantleT < 1f) && !IsDead.Value;
+        if (handL == null && on)
+        {
+            handL = Instantiate(handModel, playerCamera.transform, false); handL.name = "Hand_L";
+            handR = Instantiate(handModel, playerCamera.transform, false); handR.name = "Hand_R";
+            handL.transform.localScale = new Vector3(-1f, 1f, 1f);       // sol el = aynalanmış sağ el
+            foreach (var g in new[] { handL, handR })
+            {
+                foreach (var c in g.GetComponentsInChildren<Collider>(true)) Destroy(c);
+                foreach (var r in g.GetComponentsInChildren<Renderer>(true)) r.shadowCastingMode = ShadowCastingMode.Off;
+            }
+        }
+        if (handL == null) return;
+        if (handL.activeSelf != on) { handL.SetActive(on); handR.SetActive(on); }
+        if (!on) return;
+
+        climbPhase += verticalVelocity * Time.deltaTime * 4.2f;          // tırmanma hızıyla
+        float a = Mathf.Sin(climbPhase), b = Mathf.Sin(climbPhase + Mathf.PI);
+        // yukarı bakınca eller önde kalsın: kameranın eğimini kısmen geri al
+        Quaternion level = Quaternion.Euler(-pitch * 0.6f, 0f, 0f);
+        Vector3 Pos(float side, float k) => level * new Vector3(side * 0.19f, -0.06f + k * 0.16f, 0.36f - Mathf.Abs(k) * 0.04f);
+        if (mantleT < 1f && mantleUp)
+        {
+            // çatıya çıkış: iki el de çatının üstüne bastırır
+            float e = mantleT;
+            handL.transform.localPosition = level * new Vector3(-0.2f, Mathf.Lerp(0.05f, -0.28f, e), 0.42f);
+            handR.transform.localPosition = level * new Vector3(0.2f, Mathf.Lerp(0.05f, -0.28f, e), 0.42f);
+            handL.transform.localRotation = handR.transform.localRotation = level * Quaternion.Euler(10f, 0f, 0f);
+            return;
+        }
+        handL.transform.localPosition = Pos(-1f, a);
+        handR.transform.localPosition = Pos(1f, b);
+        handL.transform.localRotation = level * Quaternion.Euler(-65f + a * 12f, 8f, 0f);
+        handR.transform.localRotation = level * Quaternion.Euler(-65f + b * 12f, -8f, 0f);
+    }
+
+    void StartMantle(Vector3 to, bool up)
+    {
+        mantleFrom = transform.position;
+        mantleTo = to;
+        mantleT = 0f;
+        mantleUp = up;
+    }
+
+    void SetClimbing(bool on)
+    {
+        if (IsSpawned && IsOwner && Climbing.Value != on) Climbing.Value = on;
     }
 
     // ---------------- Etkileşim ----------------
@@ -548,7 +658,7 @@ public class PlayerController : NetworkBehaviour
     {
         bool isGunner = RoleManager.IsPlaying && RoleManager.LocalRole == PlayerRole.Nisanci;
         if (isGunner && gunVisual == null) CreateGunVisual();
-        bool rifleOut = isGunner && !KnifeOut.Value;
+        bool rifleOut = isGunner && !KnifeOut.Value && !climbingNow;   // merdivende eller boş
         if (gunVisual != null && gunVisual.activeSelf != rifleOut) gunVisual.SetActive(rifleOut);
 
         // Dürbün: sağ tık basılıyken yakınlaş (sadece Dürbün geliştirmesi varsa)
@@ -588,7 +698,7 @@ public class PlayerController : NetworkBehaviour
         var mouse = Mouse.current;
         var kb = Keyboard.current;
 
-        if (!isGunner || KnifeOut.Value) return; // yakın dövüş / bıçak: MeleeUpdate
+        if (!isGunner || KnifeOut.Value || climbingNow) return; // yakın dövüş / bıçak: MeleeUpdate
 
         if (kb != null && kb.gKey.wasPressedThisFrame && a.Flares.Value > 0)
         {
@@ -682,7 +792,7 @@ public class PlayerController : NetworkBehaviour
         CurrentMelee = kind;
         UpdateMeleeView(kind, gunner);
 
-        if (blocked || playerCamera == null || IsDead.Value || !RoleManager.IsPlaying) return;
+        if (blocked || playerCamera == null || IsDead.Value || !RoleManager.IsPlaying || climbingNow) return;
         var a = Armory.Instance;
         if (a == null) return;
         // Nişancı: tüfek elindeyken V (süngü takılıysa dürt, değilse dipçik); bıçak elindeyken sol tık
@@ -755,7 +865,7 @@ public class PlayerController : NetworkBehaviour
         }
         if (meleeView != null)
         {
-            bool show = !IsDead.Value && RoleManager.IsPlaying;
+            bool show = !IsDead.Value && RoleManager.IsPlaying && !climbingNow;
             if (meleeView.activeSelf != show) meleeView.SetActive(show);
             Vector3 p0, p1, e0, e1;
             switch (kind)
@@ -785,7 +895,7 @@ public class PlayerController : NetworkBehaviour
             if (knifeView == null) { knifeView = ViewInstance(bayonetModel, "Knife_View"); knifeView.SetActive(false); }
 
             // bıçak elde (2): sağ altta tutulur, sol tıkla ileri saplar
-            bool knife = KnifeOut.Value && !IsDead.Value && RoleManager.IsPlaying;
+            bool knife = KnifeOut.Value && !IsDead.Value && RoleManager.IsPlaying && !climbingNow;
             if (knifeView.activeSelf != knife) knifeView.SetActive(knife);
             if (knife)
             {

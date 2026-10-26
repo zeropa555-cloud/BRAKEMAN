@@ -28,6 +28,10 @@ public class Armory : NetworkBehaviour
     public readonly NetworkVariable<int> Reserve = new NetworkVariable<int>(24);
     public readonly NetworkVariable<float> ReloadLeft = new NetworkVariable<float>(0f);
 
+    [Header("Mermi görüntüsü (Blender: ammo.py)")]
+    public GameObject bulletModel;
+    public GameObject casingModel;
+
     [Header("Fişek")]
     public int maxFlares = 3;
     public float flareRadius = 30f;
@@ -293,16 +297,54 @@ public static class ShotFx
         Vector3 start = from + (to - from).normalized * 0.6f;
         Vector3 delta = to - start;
         float len = delta.magnitude;
+        var ar = Armory.Instance;
         if (len > 0.05f)
         {
-            var tr = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            Object.Destroy(tr.GetComponent<Collider>());
-            tr.transform.position = start + delta * 0.5f;
-            tr.transform.rotation = Quaternion.LookRotation(delta);
-            tr.transform.localScale = new Vector3(0.025f, 0.025f, len);
-            tr.GetComponent<Renderer>().sharedMaterial = tracerMat;
-            RideTrain(tr.transform);
-            Object.Destroy(tr, 0.07f);
+            // uçan kurşun + kısa ışık izi (hedefe varınca kıvılcım)
+            GameObject b;
+            if (ar != null && ar.bulletModel != null) b = Object.Instantiate(ar.bulletModel);
+            else
+            {
+                b = GameObject.CreatePrimitive(PrimitiveType.Capsule);
+                b.transform.localScale = new Vector3(0.012f, 0.02f, 0.012f);
+            }
+            foreach (var c in b.GetComponentsInChildren<Collider>(true)) Object.Destroy(c);
+            foreach (var r in b.GetComponentsInChildren<Renderer>(true)) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            b.name = "Bullet";
+            b.transform.position = start;
+            b.transform.rotation = Quaternion.LookRotation(delta);
+            if (ar != null && ar.bulletModel != null) b.transform.localScale = Vector3.one * 2.5f; // uçarken seçilsin
+            var trail = b.AddComponent<TrailRenderer>();
+            trail.sharedMaterial = tracerMat;
+            trail.time = 0.06f;
+            trail.startWidth = 0.022f;
+            trail.endWidth = 0f;
+            trail.minVertexDistance = 0.05f;
+            trail.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            RideTrain(b.transform);
+            var fl = b.AddComponent<BulletFlight>();
+            fl.targetLocal = b.transform.parent != null ? b.transform.parent.InverseTransformPoint(to) : to;
+            fl.speed = 140f;
+            fl.spark = hit;
+            Object.Destroy(b, 2f);
+        }
+
+        // boş kovan sağa fırlar
+        Vector3 fwd = (to - from).sqrMagnitude > 0.001f ? (to - from).normalized : Vector3.forward;
+        Vector3 right = Vector3.Cross(Vector3.up, fwd).normalized;
+        if (ar != null && ar.casingModel != null)
+        {
+            var cs = Object.Instantiate(ar.casingModel);
+            cs.name = "Casing";
+            foreach (var c in cs.GetComponentsInChildren<Collider>(true)) Object.Destroy(c);
+            cs.transform.position = from + fwd * 0.35f + right * 0.14f - Vector3.up * 0.12f;
+            cs.transform.rotation = Quaternion.LookRotation(right) * Quaternion.Euler(Random.Range(-20f, 20f), 0f, 0f);
+            cs.transform.localScale = Vector3.one * 1.6f;
+            RideTrain(cs.transform);
+            var cf = cs.AddComponent<CasingFx>();
+            Vector3 v = right * Random.Range(1.6f, 2.3f) + Vector3.up * Random.Range(1.4f, 2.0f) - fwd * 0.4f;
+            cf.velocity = cs.transform.parent != null ? cs.transform.parent.InverseTransformVector(v) : v;
+            cf.spin = new Vector3(Random.Range(600f, 1100f), Random.Range(-300f, 300f), 0f);
         }
 
         var flash = new GameObject("MuzzleFlash");
@@ -315,7 +357,7 @@ public static class ShotFx
         RideTrain(flash.transform);
         Object.Destroy(flash, 0.06f);
 
-        if (hit)
+        if (hit && len <= 0.05f)
         {
             var spark = GameObject.CreatePrimitive(PrimitiveType.Sphere);
             Object.Destroy(spark.GetComponent<Collider>());

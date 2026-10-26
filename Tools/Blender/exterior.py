@@ -122,22 +122,23 @@ def buffer(x, y, zbase, zdir, length):
     cyl((x, y, z2 + zdir * 0.05), (x, y, z2 + zdir * 0.052), 0.15, STEEL, 20)
 
 # =====================================================================
-# 1) MERDİVEN
+# 1) MERDİVEN — duvardan 18 cm açıkta (çatı saçağının dışında), tutamaklar saçağın üstünden kıvrılıp çatıya iner
 # =====================================================================
+ZL = -0.12                                                                       # dikmelerin z'si (vagon ucu -6.18)
 for s in (-1, 1):
     x = s * 0.22
-    cyl((x, 1.12, -0.04), (x, 4.42, -0.04), 0.02, IRON, 10)                     # dikme
-    path([(x, 4.42, -0.04), (x, 4.56, 0.04), (x, 4.6, 0.2), (x, 4.52, 0.36), (x, 4.0, 0.42)], 0.02, IRON)  # tutamak çatıya kıvrılır
-    for y in (1.6, 2.6, 3.55):                                                   # duvar ayakları
-        cyl((x, y, -0.04), (x, y, 0.06), 0.012, IRON, 8)
+    cyl((x, 1.12, ZL), (x, 4.25, ZL), 0.02, IRON, 10)                            # dikme
+    path([(x, 4.25, ZL), (x, 4.38, ZL + 0.04), (x, 4.43, ZL + 0.16), (x, 4.36, ZL + 0.28), (x, 3.97, ZL + 0.38)], 0.02, IRON)
+    for y in (1.6, 2.6, 3.5):                                                    # duvar ayakları
+        cyl((x, y, ZL), (x, y, 0.06), 0.012, IRON, 8)
         bx(x - 0.03, x + 0.03, y - 0.04, y + 0.04, 0.055, 0.065, IRON, 0.0)
         for k in (-1, 1): cyl((x + k * 0.018, y + 0.025, 0.066), (x + k * 0.018, y + 0.025, 0.07), 0.006, BRASS, 6)
 y = 1.5
 while y < 3.95:
-    cyl((-0.22, y, -0.04), (0.22, y, -0.04), 0.014, STEEL, 8)                    # basamak
-    bx(-0.12, 0.12, y + 0.011, y + 0.016, -0.05, -0.03, RUST, 0.0)               # aşınmış pas
+    cyl((-0.22, y, ZL), (0.22, y, ZL), 0.014, STEEL, 8)                           # basamak
+    bx(-0.12, 0.12, y + 0.011, y + 0.016, ZL - 0.01, ZL + 0.01, RUST, 0.0)        # aşınmış pas
     y += 0.35
-path([(-0.16, 1.12, -0.04), (-0.16, 0.78, -0.09), (0.16, 0.78, -0.09), (0.16, 1.12, -0.04)], 0.016, IRON)  # alt üzengi basamağı
+path([(-0.16, 1.12, ZL), (-0.16, 0.78, ZL - 0.05), (0.16, 0.78, ZL - 0.05), (0.16, 1.12, ZL)], 0.016, IRON)  # alt üzengi
 bx(-0.05, 0.05, 2.15, 2.21, 0.06, 0.065, BRASS, 0.0)                              # pirinç levha
 ladder = finish("Ext_Ladder", (-3.0, 0, 0))
 
