@@ -179,6 +179,8 @@ public class PlayerController : NetworkBehaviour
     public override void OnDestroy()
     {
         All.Remove(this);
+        if (handL != null) Destroy(handL);   // eller sahnede (kameraya bağlı değil)
+        if (handR != null) Destroy(handR);
         base.OnDestroy();
     }
 
@@ -208,7 +210,6 @@ public class PlayerController : NetworkBehaviour
         Flashlight(blocked);
         Gunner(blocked);
         MeleeUpdate(blocked);
-        UpdateHands();
         UpdateStamina();
         CheckLeftBehind();
     }
@@ -222,6 +223,7 @@ public class PlayerController : NetworkBehaviour
     void LateUpdate()
     {
         if (!IsSpawned || !IsOwner || playerCamera == null) return;
+        UpdateHands();   // tren hareketinden sonra: eller basamakta titremesin
         Vector3 cam = playerCamera.transform.position;
         foreach (var other in CharacterCollision.All)
         {
@@ -294,6 +296,7 @@ public class PlayerController : NetworkBehaviour
 
         var lad = Time.time < ladderIgnoreUntil ? null : LadderAt();   // çatıya yeni çıktıysan bir an merdiveni yok say
         bool ladder = lad != null;
+        if (lad != null) currentLadder = lad;
         climbingNow = false;
         if (ladder)
         {
@@ -383,48 +386,77 @@ public class PlayerController : NetworkBehaviour
     float ladderIgnoreUntil;
     float mantleT = 1f;
     Vector3 mantleFrom, mantleTo;
-    float climbPhase;
 
     GameObject handL, handR;
+    bool handsFresh;
+    Ladder currentLadder;
 
-    /// <summary>Birinci şahısta merdivene tutunan iki el: tırmandıkça sırayla yukarı uzanır.</summary>
+    /// <summary>
+    /// Birinci şahısta merdivene tutunan iki el. Eller havada sallanmaz: merdivenin basamaklarını
+    /// tutar (dünyada sabit). Tırmandıkça sırayla bir üst basamağa geçer; çatıya çıkarken çatı kenarına
+    /// bastırır, çıkınca kaybolur ve silah geri gelir.
+    /// </summary>
     void UpdateHands()
     {
-        if (playerCamera == null || handModel == null) return;
-        bool on = (climbingNow || mantleT < 1f) && !IsDead.Value;
+        if (handModel == null) return;
+        bool mantling = mantleT < 1f;
+        bool on = (climbingNow || mantling) && currentLadder != null && !IsDead.Value;
         if (handL == null && on)
         {
-            handL = Instantiate(handModel, playerCamera.transform, false); handL.name = "Hand_L";
-            handR = Instantiate(handModel, playerCamera.transform, false); handR.name = "Hand_R";
+            handL = Instantiate(handModel); handL.name = "Hand_L";
+            handR = Instantiate(handModel); handR.name = "Hand_R";
             handL.transform.localScale = new Vector3(-1f, 1f, 1f);       // sol el = aynalanmış sağ el
             foreach (var g in new[] { handL, handR })
             {
                 foreach (var c in g.GetComponentsInChildren<Collider>(true)) Destroy(c);
                 foreach (var r in g.GetComponentsInChildren<Renderer>(true)) r.shadowCastingMode = ShadowCastingMode.Off;
             }
+            handsFresh = true;
         }
         if (handL == null) return;
-        if (handL.activeSelf != on) { handL.SetActive(on); handR.SetActive(on); }
+        if (handL.activeSelf != on) { handL.SetActive(on); handR.SetActive(on); handsFresh = true; }
         if (!on) return;
 
-        climbPhase += verticalVelocity * Time.deltaTime * 4.2f;          // tırmanma hızıyla
-        float a = Mathf.Sin(climbPhase), b = Mathf.Sin(climbPhase + Mathf.PI);
-        // yukarı bakınca eller önde kalsın: kameranın eğimini kısmen geri al
-        Quaternion level = Quaternion.Euler(-pitch * 0.6f, 0f, 0f);
-        Vector3 Pos(float side, float k) => level * new Vector3(side * 0.19f, -0.06f + k * 0.16f, 0.36f - Mathf.Abs(k) * 0.04f);
-        if (mantleT < 1f && mantleUp)
+        var lt = currentLadder.transform;
+        Vector3 fwd = lt.forward, up = Vector3.up;
+        Quaternion grip = Quaternion.LookRotation(fwd, up) * Quaternion.Euler(-20f, 0f, 0f);  // parmaklar basamağa doğru
+        Vector3 tL, tR;
+        Quaternion rL = grip, rR = grip;
+        if (mantling && mantleUp)
         {
-            // çatıya çıkış: iki el de çatının üstüne bastırır
-            float e = mantleT;
-            handL.transform.localPosition = level * new Vector3(-0.2f, Mathf.Lerp(0.05f, -0.28f, e), 0.42f);
-            handR.transform.localPosition = level * new Vector3(0.2f, Mathf.Lerp(0.05f, -0.28f, e), 0.42f);
-            handL.transform.localRotation = handR.transform.localRotation = level * Quaternion.Euler(10f, 0f, 0f);
+            // çatı kenarına bastır (çatının üstünde, merdivenin hemen önü)
+            float roof = currentLadder.RoofY;
+            tL = lt.TransformPoint(-0.2f, 0f, 0.05f); tL.y = roof + 0.03f;
+            tR = lt.TransformPoint(0.2f, 0f, 0.05f); tR.y = roof + 0.03f;
+            rL = rR = Quaternion.LookRotation(fwd, up) * Quaternion.Euler(70f, 0f, 0f); // avuç aşağı
+        }
+        else
+        {
+            // göz hizasındaki basamaklar: sol el çift, sağ el tek basamak (sırayla geçer)
+            float baseY = lt.position.y + 1.5f;            // ilk basamak (merdiven modeli ile aynı)
+            float eye = playerCamera.transform.position.y - 0.05f;
+            int k = Mathf.Max(0, Mathf.RoundToInt((eye - baseY) / 0.35f));
+            int kl = k % 2 == 0 ? k : k - 1, kr = k % 2 == 1 ? k : k + 1;
+            if (kl < 0) kl = 0;
+            float roof = currentLadder.RoofY;
+            float yl = Mathf.Min(baseY + kl * 0.35f, roof - 0.1f), yr = Mathf.Min(baseY + kr * 0.35f, roof - 0.1f);
+            float zr = -0.12f - 0.1f;                       // basamağın önü (bilek)
+            tL = lt.TransformPoint(-0.17f, 0f, zr); tL.y = yl - 0.02f;
+            tR = lt.TransformPoint(0.17f, 0f, zr); tR.y = yr - 0.02f;
+        }
+        if (handsFresh)
+        {
+            handL.transform.SetPositionAndRotation(tL, rL);
+            handR.transform.SetPositionAndRotation(tR, rR);
+            handsFresh = false;
             return;
         }
-        handL.transform.localPosition = Pos(-1f, a);
-        handR.transform.localPosition = Pos(1f, b);
-        handL.transform.localRotation = level * Quaternion.Euler(-65f + a * 12f, 8f, 0f);
-        handR.transform.localRotation = level * Quaternion.Euler(-65f + b * 12f, -8f, 0f);
+        float sp = 5f * Time.deltaTime;                     // bir basamaktan ötekine hızlı ama süzülmeden
+        Vector3 ride = new Vector3(0f, 0f, TrainBody.DeltaZ); // tren ilerledi: eller de onunla
+        handL.transform.position = Vector3.MoveTowards(handL.transform.position + ride, tL, sp);
+        handR.transform.position = Vector3.MoveTowards(handR.transform.position + ride, tR, sp);
+        handL.transform.rotation = Quaternion.RotateTowards(handL.transform.rotation, rL, 400f * Time.deltaTime);
+        handR.transform.rotation = Quaternion.RotateTowards(handR.transform.rotation, rR, 400f * Time.deltaTime);
     }
 
     void StartMantle(Vector3 to, bool up)

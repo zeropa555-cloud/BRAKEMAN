@@ -18,6 +18,7 @@ public class Ladder : MonoBehaviour
                 float best = float.MinValue;
                 foreach (var h in hits)
                     if (h.collider.GetComponentInParent<PlayerController>() == null && h.collider.GetComponentInParent<BotController>() == null
+                        && h.collider.GetComponentInParent<CreatureController>() == null
                         && h.point.y > best) best = h.point.y;
                 if (best > 1.5f) roofY = best - transform.position.y;   // trenin ekseninde (yükseklik sabit)
             }
