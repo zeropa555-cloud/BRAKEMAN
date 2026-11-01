@@ -106,7 +106,7 @@ def radio_room():
     for s in (-1, 1): wall_z(s * (hz - T / 2), -hx, hx - T, H, PLASTB)
     box((0, H + 0.05, 0), (W, 0.1, L), WOODD)
     # masa
-    table(hx - 0.75, 0.0, 0.8, 1.7, 0.78, WOODD, rz=False)
+    table(hx - T - 0.66, 0.0, 1.3, 2.1, 0.78, WOODD, rz=False)    # derin masa: radyo, mikrofon, lamba, fincan hepsi üstünde
     # radyo: ahşap kasa, hoparlör ızgarası, parlayan kadran, düğmeler
     rx, rz_ = hx - 0.85, -0.15; ry = 0.06 + 0.78
     box((rx, ry + 0.24, rz_), (0.35, 0.48, 0.62), WOODD, 0.02)
@@ -129,7 +129,7 @@ def radio_room():
     cylv(rx - 0.1, ry + 0.03, ry + 0.18, rz_ - 0.75, 0.045, mat("TLampGlass", (1.0, 0.8, 0.5), 0, 0.3, 2.5), v=10)
     cylv(rx - 0.1, ry + 0.18, ry + 0.22, rz_ - 0.75, 0.035, BRASS, v=10)
     cylv(rx - 0.35, ry, ry + 0.08, rz_ + 0.75, 0.04, WHITE, v=10)
-    chair(hx - 1.6, 0.0, 1, WOODD)
+    chair(hx - 2.0, 0.0, 1, WOODD)
 
 # ===================================================================== SİNYAL
 def rail_signal():

@@ -28,7 +28,7 @@ public class TrainController : NetworkBehaviour
     public float brakeDeceleration = 3f;
 
     /// <summary>Güçlü Fren geliştirmesiyle birlikte gerçek fren ivmesi.</summary>
-    public float EffectiveBrake => brakeDeceleration * (Supplies.Has(UpgradeType.GucluFren) ? 1.5f : 1f);
+    public float EffectiveBrake => brakeDeceleration * (Supplies.Has(UpgradeType.GucluFren) ? 1.5f : 1f) * WeatherSystem.BrakeMul;   // yağmurda kaygan ray
     public float coastDeceleration = 0.6f;
 
     [Header("İstasyon")]
@@ -45,11 +45,11 @@ public class TrainController : NetworkBehaviour
 
     float localDistance;
 
-    public static float CurrentDistance => Instance != null ? Instance.localDistance : 0f;
+    public static float CurrentDistance => Instance != null ? Instance.localDistance : MenuDrive.Running ? MenuDrive.Distance : 0f;
     /// <summary>Tren güvenli bölgede duruyor mu (sis durur, yaratık gelmez).</summary>
     public static bool AtSafeZone => Instance != null && Instance.IsSpawned && Instance.IsAtStation(out var s) && s.safeZone;
 
-    public static float CurrentSpeed => Instance != null && Instance.IsSpawned ? Instance.Speed.Value : 0f;
+    public static float CurrentSpeed => Instance != null && Instance.IsSpawned ? Instance.Speed.Value : MenuDrive.Running ? MenuDrive.Speed : 0f;
 
     public static string NotchName(int n)
     {
@@ -103,10 +103,10 @@ public class TrainController : NetworkBehaviour
             float pf = boiler != null ? boiler.PowerFactor : 1f;
             int n = Notch.Value;
             float s = Speed.Value;
-            float target = maxSpeed * (n / (float)MaxNotch) * pf * RandomEvents.TrainSpeedMul;   // fırtınada rüzgâr
+            float target = maxSpeed * (n / (float)MaxNotch) * pf * RandomEvents.TrainSpeedMul * WeatherSystem.SpeedMul;   // fırtınada rüzgâr, karda yavaş
 
             if (n == 0) s = Mathf.MoveTowards(s, 0f, EffectiveBrake * dt);
-            else if (target > s) s = Mathf.MoveTowards(s, target, acceleration * Mathf.Max(0.25f, pf) * dt);
+            else if (target > s) s = Mathf.MoveTowards(s, target, acceleration * Mathf.Max(0.25f, pf) * WeatherSystem.AccelMul * dt);
             else s = Mathf.MoveTowards(s, target, coastDeceleration * dt);
 
             Speed.Value = s;
@@ -161,6 +161,7 @@ public class TrainController : NetworkBehaviour
     {
         if (!IsServer || Time.time - LastHornTime < 2f) return;
         LastHornTime = Time.time;
+        RunStats.Add(PlayerRole.Makinist, RunStats.Stat.Horn);
         RoleManager.Instance?.Announce("KORNA! Tren kalkıyor — herkes trene!");
     }
 

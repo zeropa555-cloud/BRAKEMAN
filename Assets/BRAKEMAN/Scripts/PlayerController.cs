@@ -173,9 +173,15 @@ public partial class PlayerController : NetworkBehaviour
         if (playerCamera != null) playerCamera.enabled = own;
         if (audioListener != null) audioListener.enabled = own;
         if (flashlight != null) flashlight.enabled = false;
-        if (!own) return;
+        if (!own)
+        {
+            // başkalarının kafasının üstünde adı ve rolü
+            NameTag.Attach(transform, 2.25f, NameTagText, () => IsSpawned && !IsDead.Value);
+            return;
+        }
 
         Local = this;
+        Nick.Value = new Unity.Collections.FixedString32Bytes(GameSettings.CleanName(GameSettings.PlayerName));
         // Kendi gövdeni (vizör dahil) görme, sadece gölgen kalsın
         foreach (var r in GetComponentsInChildren<Renderer>(true))
             if (coalVisual == null || r.gameObject != coalVisual)
@@ -734,10 +740,13 @@ public partial class PlayerController : NetworkBehaviour
         var tb = TrainBody.Instance;
         if (tb == null) return;
         Vector3 p = transform.position;
-        bool lost = p.y < -15f
+        // yağma yerleşiminin içindeyken (evler duraktan 90 m'ye kadar dağınık) geride kalmış sayılma
+        var lootSt = LootAssign.CurrentLootStation;
+        bool inSettlement = lootSt != null && p.y > -5f && p.x > -10f && p.x < 135f && Mathf.Abs(p.z - lootSt.transform.position.z) < 115f;
+        bool lost = !inSettlement && (p.y < -15f
                     || p.z - tb.transform.position.z < tb.rearZ - leftBehindDistance
                     || p.z - tb.transform.position.z > tb.frontZ + 300f
-                    || Mathf.Abs(p.x) > 200f;
+                    || Mathf.Abs(p.x) > 200f);
         bool inFog = false;
         var fog = FogSystem.Instance;
         if (!lost && fog != null && RoleManager.IsPlaying && !RoleManager.IsAboard(p) && p.z < fog.WorldZ)
@@ -765,6 +774,7 @@ public partial class PlayerController : NetworkBehaviour
     public void ZombieHitRpc(float damage, Vector3 from)
     {
         if (IsDead.Value || DevMode.Has(DevMode.God)) return;   // sunum modu: ölümsüzlük
+        damage *= RoleManager.DiffMul(0.6f, 1.35f);              // zorluk
         Hp = Mathf.Max(0f, Hp - damage);
         LastHurt = Time.time;
         AddShake(0.6f);

@@ -7,7 +7,7 @@ using UnityEngine;
 /// Boş kalan rollere bot gelir; oyun sırasında biri çıkarsa yerine bot geçer,
 /// biri girerse bir botun rolünü devralır.
 /// </summary>
-public class RoleManager : NetworkBehaviour
+public partial class RoleManager : NetworkBehaviour
 {
     public const ulong Empty = ulong.MaxValue;
     public const ulong BotOwner = ulong.MaxValue - 1;
@@ -19,6 +19,28 @@ public class RoleManager : NetworkBehaviour
     public readonly NetworkVariable<GamePhase> Phase = new NetworkVariable<GamePhase>(GamePhase.Lobby);
     public readonly NetworkVariable<bool> Won = new NetworkVariable<bool>();
     public readonly NetworkVariable<int> FinalSaved = new NetworkVariable<int>();
+    /// <summary>Zorluk: 0 Kolay · 1 Normal · 2 Zor (lobide kurucu seçer).</summary>
+    public readonly NetworkVariable<byte> Difficulty = new NetworkVariable<byte>(1);
+    static byte lastDifficulty = 1;   // yeni maçta kurucunun son seçimi kalsın
+    /// <summary>Bu seferin yağma yerleşimleri (durak başına 2 bit, bkz. LootSites).</summary>
+    public readonly NetworkVariable<int> Sites = new NetworkVariable<int>(0);
+
+    public static int Diff => Instance != null && Instance.IsSpawned ? Instance.Difficulty.Value : 1;
+    /// <summary>Zorluğa göre çarpan: Kolay'da easy, Zor'da hard, Normal'de 1.</summary>
+    public static float DiffMul(float easy, float hard) => Diff == 0 ? easy : Diff == 2 ? hard : 1f;
+    public static string DiffName(int d) => d == 0 ? "Kolay" : d == 2 ? "Zor" : "Normal";
+    public static string DiffDesc(int d) => d == 0
+        ? "Sis yavaş, yaratık az, kaynak bol — ilk sefer ve sunum için."
+        : d == 2 ? "Sis hızlı, yaratık çok, kaynak kıt. Hata affetmez."
+        : "Dengeli: her rol işini yapmalı.";
+
+    [Rpc(SendTo.Server)]
+    public void SetDifficultyRpc(byte d, RpcParams rpcParams = default)
+    {
+        if (rpcParams.Receive.SenderClientId != NetworkManager.ServerClientId || Phase.Value != GamePhase.Lobby) return;
+        Difficulty.Value = (byte)Mathf.Clamp(d, 0, 2);
+        lastDifficulty = Difficulty.Value;
+    }
 
     readonly NetworkVariable<ulong> makinist = new NetworkVariable<ulong>(Empty);
     readonly NetworkVariable<ulong> atesci = new NetworkVariable<ulong>(Empty);
@@ -88,7 +110,8 @@ public class RoleManager : NetworkBehaviour
         if (owner == Empty) return "Boş — bot gelecek";
         if (owner == BotOwner) return "BOT";
         var nm = NetworkManager.Singleton;
-        string s = $"Oyuncu {owner + 1}";
+        var pc = PlayerController.FindByClient(owner);
+        string s = pc != null && pc.NickName != "" ? pc.NickName : $"Oyuncu {owner + 1}";
         if (nm != null && owner == nm.LocalClientId) s += " (Sen)";
         return s;
     }
@@ -104,6 +127,7 @@ public class RoleManager : NetworkBehaviour
         MatchNumber++;
         if (IsServer)
         {
+            Difficulty.Value = lastDifficulty;
             NetworkManager.OnClientConnectedCallback += OnClientConnected;
             NetworkManager.OnClientDisconnectCallback += OnClientDisconnected;
         }
@@ -149,9 +173,26 @@ public class RoleManager : NetworkBehaviour
         foreach (var r in RoleInfo.All)
             if (OwnerOf(r) == Empty) SpawnBot(r);
 
+        Sites.Value = LootSites.Roll();       // yağma yerleşimleri bu sefer için
+        RollWeather();                        // hava durumu dizisi
         Phase.Value = GamePhase.Playing;
+        RunStats.Reset();
+        ApplyDifficulty();
         Announce("Yolculuk başladı! Makinist treni kaldırsın.");
         SecretMission.Instance?.Assign();   // birine gizli görev
+        AssignTraitor();                    // hain modu açıksa birini hain yap
+    }
+
+    /// <summary>Başlangıç kaynakları zorluğa göre (sis, yaratık, ısırık ve vagon hasarı kendi yerlerinde).</summary>
+    void ApplyDifficulty()
+    {
+        if (Difficulty.Value == 1) return;
+        var b = Boiler.Instance;
+        if (b != null) b.CoalStock.Value = Mathf.RoundToInt(b.CoalStock.Value * DiffMul(1.5f, 0.75f));
+        var e = Economy.Instance;
+        if (e != null) e.Money.Value = Mathf.RoundToInt(e.Money.Value * DiffMul(2f, 0.67f));
+        var td = TrainDamage.Instance;
+        if (td != null) td.Scrap.Value = Mathf.RoundToInt(td.Scrap.Value * DiffMul(1.5f, 0.6f));
     }
 
     // ---------------- Oyun sonu ----------------
@@ -159,6 +200,7 @@ public class RoleManager : NetworkBehaviour
     void Update()
     {
         if (!IsServer || !IsSpawned || Phase.Value != GamePhase.Playing) return;
+        TraitorServerTick();
         var tc = TrainController.Instance;
         var ws = WorldScroller.Instance;
         if (tc == null || ws == null || ws.stations == null) return;
@@ -176,6 +218,8 @@ public class RoleManager : NetworkBehaviour
         if (sm != null) sm.OnGameEnd();
         FinalSaved.Value = (td != null ? td.SavedPassengers : 0) + (sm != null ? sm.BonusSaved.Value : 0);
         Won.Value = won;
+        RevealTraitorAtEnd();
+        StatsRpc(RunStats.Pack());   // oyun sonu karnesi (Phase'den önce: ekran açılınca hazır olsun)
         Phase.Value = GamePhase.Bitti;
         Announce(won ? "SON DURAĞA ULAŞTINIZ!" : "BÜTÜN VAGONLAR KAYBEDİLDİ!");
     }
@@ -185,6 +229,12 @@ public class RoleManager : NetworkBehaviour
     {
         if (rpcParams.Receive.SenderClientId != NetworkManager.ServerClientId) return;
         if (GameBootstrap.Instance != null) GameBootstrap.Instance.RestartMatch();
+    }
+
+    [Rpc(SendTo.Everyone)]
+    void StatsRpc(int[] packed)
+    {
+        RunStats.Receive(packed);
     }
 
     // ---------------- Oyun sırasında giriş / çıkış ----------------

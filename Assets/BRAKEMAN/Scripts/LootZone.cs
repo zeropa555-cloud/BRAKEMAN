@@ -191,7 +191,8 @@ public static class LootAssign
     {
         var rm = RoleManager.Instance;
         var r = rm != null ? rm.RoleOf(p.OwnerClientId) : PlayerRole.None;
-        string n = r != PlayerRole.None ? RoleInfo.Name(r) : $"Oyuncu {p.OwnerClientId + 1}";
+        string nick = p.NickName;
+        string n = nick != "" ? nick : r != PlayerRole.None ? RoleInfo.Name(r) : $"Oyuncu {p.OwnerClientId + 1}";
         return p.IsOwner ? n + " (sen)" : n;
     }
 

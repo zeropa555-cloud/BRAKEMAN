@@ -76,13 +76,13 @@ public class GameAudio : MonoBehaviour
         if (lever != null) trainLoop.transform.position = lever.transform.position + Vector3.forward * 4f;
         float k = Mathf.Clamp01(speed / max);
         trainLoop.pitch = Mathf.Lerp(0.55f, 1.6f, k);
-        trainLoop.volume = playing ? Mathf.Lerp(0.15f, 0.75f, k) : 0f;
+        trainLoop.volume = playing ? Mathf.Lerp(0.15f, 0.75f, k) : MenuDrive.Running && !SuppressMusic ? 0.32f : 0f;   // menüde uzaktan tren sesi
 
         // Rüzgar: hızla ve sis yaklaştıkça artar
         float fogClose = 0f;
         var fog = FogSystem.Instance;
         if (fog != null) fogClose = 1f - Mathf.Clamp01(fog.Gap / 200f);
-        windLoop.volume = playing ? Mathf.Clamp01(0.08f + k * 0.25f + fogClose * 0.45f) : 0f;
+        windLoop.volume = playing ? Mathf.Clamp01(0.08f + k * 0.25f + fogClose * 0.45f) : MenuDrive.Running && !SuppressMusic ? 0.12f : 0f;
 
         // Menü müziği: ana menü / lobi / sefer sonu ekranında çalar; oyun başlayınca yavaşça susar
         if (music != null && music.clip != null)
@@ -133,6 +133,7 @@ public class GameAudio : MonoBehaviour
     public static void OnAnnounce(string message)
     {
         if (Instance == null || string.IsNullOrEmpty(message)) return;
+        RadioChatter.OnAnnounce(message);   // önemli anlarda "Son Durak" telsizi konuşur
         var lever = TrainLever.Instance;
         Vector3 loco = lever != null ? lever.transform.position : Vector3.zero;
 

@@ -74,6 +74,8 @@ public static partial class BrakemanSceneBuilder
             ? BuildSettlementPrefab() : Load(SettlementPath);
         // Yeni yerleşimler (Blender town.py): köy / kasaba / garnizon — istasyon adına göre seçilir
         var towns = BuildTownPrefabs(force);
+        // Yeni yağma tipleri (Blender sites.py): her seferde rastgele seçilir (LootSites)
+        var sites = BuildSitePrefabs(force);
         GameObject bot = force || !Exists(BotPath) ? BuildBotPrefab() : Load(BotPath);
         GameObject creature = force || !Exists(CreaturePath) ? BuildCreaturePrefab() : Load(CreaturePath);
 
@@ -161,7 +163,9 @@ public static partial class BrakemanSceneBuilder
             s.safeZone = stationDefs[i].safe;
             s.optional = stationDefs[i].optional;
             var settle = SettlementFor(stationDefs[i].name, towns, settlement);
-            if (!stationDefs[i].safe && settle != null)
+            if (!stationDefs[i].safe && sites.Count > 0)
+                PlaceSiteVariants(inst.transform, settle, sites);
+            else if (!stationDefs[i].safe && settle != null)
                 PrefabUtility.InstantiatePrefab(settle, inst.transform);
             PrefabUtility.RecordPrefabInstancePropertyModifications(s);
             stations[i] = s;

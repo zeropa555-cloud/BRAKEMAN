@@ -7,6 +7,11 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
+      name: TAsh
+    second: {fileID: 2100000, guid: 8108322a4048667478ebb2812cdcbb87, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
       name: TBark
     second: {fileID: 2100000, guid: 528b7dae5fd78ff45afbabb1d7eb9e12, type: 2}
   - first:
@@ -37,8 +42,23 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
+      name: TCanvas
+    second: {fileID: 2100000, guid: 534691fd2d901104984e3bbd55fb6964, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: TCanvasOlive
+    second: {fileID: 2100000, guid: d729263a15bfd5d418014449998c99c4, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
       name: TCardboard
     second: {fileID: 2100000, guid: 0d3ff43bb211d23418c598dd1f720907, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: TCharred
+    second: {fileID: 2100000, guid: 3bd2f1b95ed5ecc46868a58efae5fa5b, type: 2}
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
@@ -59,6 +79,11 @@ ModelImporter:
       assembly: UnityEngine.CoreModule
       name: TDirt
     second: {fileID: 2100000, guid: ca92d4166c48cfa439076597936b9c27, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: TEmber
+    second: {fileID: 2100000, guid: bae13e7b6db24174ab171903eb3294d1, type: 2}
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule

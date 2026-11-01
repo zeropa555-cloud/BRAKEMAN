@@ -75,6 +75,7 @@ public class TrainDamage : NetworkBehaviour
     {
         if (!IsServer || !IsAlive(i)) return;
         if (!ignoreArmor && Supplies.Has(UpgradeType.Zirh)) amount *= 0.7f;
+        amount *= RoleManager.DiffMul(0.7f, 1.25f);   // zorluk
         float h = Hp[i] - amount;
         if (h <= 0f)
         {
@@ -121,6 +122,7 @@ public class TrainDamage : NetworkBehaviour
         }
         float a = Mathf.Min(amount, RepairBank.Value, MaxHp - Hp[i]);
         Hp[i] += a;
+        RunStats.Add(PlayerRole.Makasci, RunStats.Stat.Repair, a);
         RepairBank.Value -= a;
         return true;
     }

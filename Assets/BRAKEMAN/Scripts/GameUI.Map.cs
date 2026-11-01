@@ -118,13 +118,8 @@ public partial class GameUI
     void HandleMapInput(bool playing, bool mPressed)
     {
         if (!playing) { mapOpen = false; mapAutoOpened = null; return; }
-        var loot = LootAssign.CurrentLootStation;
-        if (loot != null && loot != mapAutoOpened)
-        {
-            mapAutoOpened = loot;
-            mapOpen = true;
-            GameAudio.Play2D("ui_open", 0.5f);
-        }
+        // yağma noktasında [M] yerleşim haritasını açar (rota haritası açılmaz, kendiliğinden de açılmaz)
+        if (HandleLootMapKey(mPressed)) { mapOpen = false; return; }
         if (mPressed && !paused && !upgradesOpen) { mapOpen = !mapOpen; GameAudio.Play2D(mapOpen ? "ui_open" : "ui_back", 0.45f); }
     }
 

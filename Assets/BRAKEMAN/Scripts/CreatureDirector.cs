@@ -83,12 +83,12 @@ public class CreatureDirector : NetworkBehaviour
         if (timer > 0f) return;
 
         float progress = Mathf.Clamp01(TrainController.CurrentDistance / finalDistance);
-        timer = Mathf.Lerp(intervalStart, intervalEnd, progress) * Random.Range(0.8f, 1.2f);
+        timer = Mathf.Lerp(intervalStart, intervalEnd, progress) * Random.Range(0.8f, 1.2f) * RoleManager.DiffMul(1.5f, 0.7f);
         if (Supplies.Has(UpgradeType.Projektor)) timer *= 1.3f;
 
         int alive = 0;
         foreach (var c in CreatureController.All) if (c != null && c.IsAlive && !c.IsLurker) alive++;
-        if (alive >= maxAlive) return;
+        if (alive >= maxAlive + (RoleManager.Diff == 0 ? -2 : RoleManager.Diff == 2 ? 2 : 0)) return;
 
         Spawn();
     }

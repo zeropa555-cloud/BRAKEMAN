@@ -96,6 +96,7 @@ public class Armory : NetworkBehaviour
         if (!IsServer || !CanFire) return false;
         nextFire = Time.time + FireInterval;
         Mag.Value--;
+        RunStats.Add(PlayerRole.Nisanci, RunStats.Stat.Shot);
 
         dir.Normalize();
         Vector3 end = origin + dir * Range;
@@ -106,7 +107,7 @@ public class Armory : NetworkBehaviour
             var c = hit.collider.GetComponentInParent<CreatureController>();
             if (c != null)
             {
-                c.TakeDamage(Damage);
+                c.TakeDamage(Damage, PlayerRole.Nisanci);
                 hitCreature = true;
             }
         }
@@ -242,7 +243,7 @@ public class Armory : NetworkBehaviour
 
         foreach (var h in hits)
         {
-            h.c.TakeDamage(st.damage * power);
+            h.c.TakeDamage(st.damage * power, RunStats.RoleOf(who));
             if (st.stun > 0f) h.c.Stun(st.stun * power);
             if (st.knockOff && power > 0.6f) h.c.KnockOff();
             SparkFxRpc(TrainBody.ToLocal(h.p));

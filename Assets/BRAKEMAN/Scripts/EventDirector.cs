@@ -342,6 +342,18 @@ public class EventDirector : NetworkBehaviour
         if (sun != null) sun.intensity = Mathf.Lerp(baseSun, 0.01f, darkness);
     }
 
+    /// <summary>Tünel kararmasının döndüğü temel ışık (sunum modu ışık seçimi).</summary>
+    public Color? BaseAmbient => baseSun >= 0f ? baseAmbient : (Color?)null;
+    public float BaseSun => baseSun;
+    /// <summary>Tünel kararması 0..1 (gün döngüsü tünelde ışığı ezmesin).</summary>
+    public float Darkness => darkness;
+
+    public void DevSetBaseLight(Color ambient, float sun)
+    {
+        baseAmbient = ambient;
+        baseSun = sun;
+    }
+
     void RestoreLight()
     {
         if (baseSun < 0f) return;

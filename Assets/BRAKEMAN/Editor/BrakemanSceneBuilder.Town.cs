@@ -4,7 +4,7 @@ using UnityEngine;
 using UnityEngine.Rendering;
 
 /// <summary>
-/// YAĞMA YERLEŞİMLERİ (v3, Blender: Tools/Blender/town.py):
+/// YAĞMA YERLEŞİMLERİ (v4 — dağınık, duraktan 20-90 m içeride; Blender: Tools/Blender/town.py):
 ///   Köy (Hurda Köyü), Kasaba (Maden Kasabası), Garnizon (Eski Garnizon).
 /// Her yerleşim: raya bakan bir sıra girilebilir bina (içleri eşyalı, sandıklar ortada, bazılarında pusuda zombi),
 /// arkada sokak ve dekor binalar, ağaçlar, lambalar, araba enkazları.
@@ -43,6 +43,10 @@ public static partial class BrakemanSceneBuilder
         ("TBrass", new Color(0.75f, 0.56f, 0.22f), 0.55f, 0.55f), ("TGlowWarm", new Color(1f, 0.75f, 0.4f), 0f, 0.5f),
         ("TPaper", new Color(0.88f, 0.85f, 0.76f), 0f, 0.1f), ("TCoal", new Color(0.09f, 0.09f, 0.09f), 0f, 0.3f),
         ("TBottle", new Color(0.25f, 0.5f, 0.35f), 0f, 0.8f), ("TCardboard", new Color(0.62f, 0.48f, 0.3f), 0f, 0.05f),
+        // yeni yağma tipleri (Blender: sites.py)
+        ("TCharred", new Color(0.07f, 0.065f, 0.06f), 0f, 0.05f), ("TAsh", new Color(0.3f, 0.29f, 0.27f), 0f, 0.03f),
+        ("TEmber", new Color(1f, 0.35f, 0.08f), 0f, 0.4f), ("TCanvas", new Color(0.66f, 0.63f, 0.52f), 0f, 0.08f),
+        ("TCanvasOlive", new Color(0.36f, 0.38f, 0.24f), 0f, 0.08f),
     };
 
     static Material TownMat(string name) => AssetDatabase.LoadAssetAtPath<Material>($"{MatDir}/Props/Town_{name}.mat");
@@ -59,11 +63,20 @@ public static partial class BrakemanSceneBuilder
         foreach (var guid in AssetDatabase.FindAssets("t:Model", new[] { TownDir }))
             SetupImportMats(AssetDatabase.GUIDToAssetPath(guid), TownMatDefs, "Town");
         TameGlow($"{MatDir}/Props/Town_TGlowWarm.mat", new Color(1f, 0.75f, 0.4f), 2.2f);
+        TameGlow($"{MatDir}/Props/Town_TEmber.mat", new Color(1f, 0.35f, 0.08f), 3f);
 
-        res["koy"] = force || !Exists(VillagePath) ? BuildVillage() : Load(VillagePath);
-        res["kasaba"] = force || !Exists(TownPath) ? BuildTown() : Load(TownPath);
-        res["garnizon"] = force || !Exists(GarrisonPath) ? BuildGarrison() : Load(GarrisonPath);
+        // v4: dağınık yerleşim. Eski otomatik (V3) prefablar bir kez yeniden kurulur; V4 ve sonrası elle düzenlenebilir.
+        res["koy"] = NeedTown(force, VillagePath) ? BuildVillage() : Load(VillagePath);
+        res["kasaba"] = NeedTown(force, TownPath) ? BuildTown() : Load(TownPath);
+        res["garnizon"] = NeedTown(force, GarrisonPath) ? BuildGarrison() : Load(GarrisonPath);
         return res;
+    }
+
+    static bool NeedTown(bool force, string path)
+    {
+        if (force || !Exists(path)) return true;
+        var g = Load(path);
+        return g != null && g.transform.Find("V4_Town") == null && g.transform.Find("V3_Town") != null;
     }
 
     static GameObject SettlementFor(string stationName, Dictionary<string, GameObject> towns, GameObject fallback)
@@ -143,102 +156,202 @@ public static partial class BrakemanSceneBuilder
     static void Deco(Transform t, string file, float x, float z, float yaw = 0f, bool collide = true)
         => TownModel(file, t, new Vector3(x, 1f, z), yaw, collide);
 
-    // ------------------------------------------------------------------ KÖY (Hurda Köyü)
+    // ------------------------------------------------------------------ v4: dağınık yerleşim yardımcıları
+    /// <summary>Kapısı (yerel -x) c noktasına bakan açı, 15°'ye yuvarlanmış.</summary>
+    static float FaceYaw(float x, float z, float cx, float cz)
+    {
+        float yaw = Mathf.Atan2(cz - z, -(cx - x)) * Mathf.Rad2Deg;
+        return Mathf.Round(yaw / 15f) * 15f;
+    }
+
+    /// <summary>Herhangi bir yerde, kapısı (cx,cz)'ye bakan girilebilir bina.</summary>
+    static Transform TownHouse(Transform parent, string file, string zoneName, LootKind kind, float x, float z, float cx, float cz,
+                               float D, float L, float H, LootKind[] crates, float lurkChance, bool enclosed = true)
+    {
+        var zt = TownBuilding(parent, file, zoneName, kind, 0f, D, L, H, crates, lurkChance, enclosed);
+        zt.localPosition = new Vector3(x, 1f, z);
+        zt.localRotation = Quaternion.Euler(0f, FaceYaw(x, z, cx, cz), 0f);
+        return zt;
+    }
+
+    /// <summary>İki nokta arasında toprak / taş yol şeridi.</summary>
+    static void PathSeg(Transform t, string matName, float x0, float z0, float x1, float z1, float w)
+    {
+        var m = TownMat(matName) ?? M["Platform"];
+        var a = new Vector3(x0, 1.006f, z0); var b = new Vector3(x1, 1.006f, z1);
+        var g = Box("Path", t, (a + b) * 0.5f, new Vector3(w, 0.02f, Vector3.Distance(a, b) + w * 0.5f), m, false);
+        g.transform.localRotation = Quaternion.LookRotation(b - a);
+    }
+
+    static void DecoYaw(Transform t, string file, float x, float z, float cx, float cz, bool collide = true)
+        => TownModel(file, t, new Vector3(x, 1f, z), FaceYaw(x, z, cx, cz), collide);
+
+    /// <summary>Boş yerlere rastgele ağaç (binalara ve yollara değmeden).</summary>
+    static void Trees(Transform t, int seed, int count, float x0, float x1, float z0, float z1, List<Vector3> busy)
+    {
+        var rng = new System.Random(seed);
+        int placed = 0;
+        for (int tries = 0; placed < count && tries < count * 30; tries++)
+        {
+            float x = x0 + (float)rng.NextDouble() * (x1 - x0), z = z0 + (float)rng.NextDouble() * (z1 - z0);
+            bool ok = true;
+            foreach (var b in busy) if (new Vector2(b.x - x, b.z - z).magnitude < b.y) { ok = false; break; }
+            if (!ok) continue;
+            Deco(t, rng.NextDouble() < 0.5 ? "Prop_Tree" : "Prop_Pine", x, z, (float)rng.NextDouble() * 360f, false);
+            busy.Add(new Vector3(x, 3f, z));
+            placed++;
+        }
+    }
+
+    /// <summary>Yol boyunca ağaç gelmesin: (x, yarıçap, z) çemberleri.</summary>
+    static void BusyLine(List<Vector3> busy, float x0, float z0, float x1, float z1, float r)
+    {
+        int n = Mathf.CeilToInt(Vector2.Distance(new Vector2(x0, z0), new Vector2(x1, z1)) / (r * 0.8f)) + 1;
+        for (int i = 0; i <= n; i++) { float k = i / (float)n; busy.Add(new Vector3(Mathf.Lerp(x0, x1, k), r, Mathf.Lerp(z0, z1, k))); }
+    }
+
+    // ------------------------------------------------------------------ KÖY (Hurda Köyü) — kuyunun etrafına dağılmış evler
     static GameObject BuildVillage()
     {
         var root = new GameObject("Settlement_Koy");
         var t = root.transform;
-        new GameObject("V3_Town").transform.SetParent(t, false);
-        Ground(t, "TDirt", 7.8f, 44f);
-        Strip(t, "Path", "TStoneDark", 7.8f, 8.9f);
-
-        TownBuilding(t, "Village_House", "Köy Evi", LootKind.Karisik, -40f, 8f, 8f, 2.9f, new[] { LootKind.Karisik, LootKind.Komur }, 0.25f);
-        TownBuilding(t, "Village_Barn", "Ahır", LootKind.Hurda, -24f, 10f, 12f, 3.6f, new[] { LootKind.Hurda, LootKind.Hurda, LootKind.Karisik }, 0.5f);
-        TownBuilding(t, "Village_Kahve", "Köy Kahvesi", LootKind.Karisik, -7.5f, 9f, 9f, 3.0f, new[] { LootKind.Karisik, LootKind.Komur, LootKind.Karisik }, 0.9f);
-        TownBuilding(t, "Village_Jandarma", "Jandarma", LootKind.Mermi, 8.5f, 8f, 10f, 3.0f, new[] { LootKind.Mermi, LootKind.Mermi, LootKind.Nadir }, 0.9f);
-        TownBuilding(t, "Village_CoalShed", "Kömürlük", LootKind.Komur, 24f, 8f, 8f, 3.0f, new[] { LootKind.Komur, LootKind.Komur }, 0f, false);
-        TownBuilding(t, "Village_House", "Muhtar Evi", LootKind.Karisik, 40f, 8f, 8f, 2.9f, new[] { LootKind.Karisik, LootKind.Nadir }, 0.7f);
-
-        // arka sıra: kapalı evler, kuyu, saman, araba, çit, ağaçlar
-        foreach (var (x, z, yaw) in new[] { (29f, -38f, 0f), (31f, -16f, 90f), (29f, 6f, 0f), (31f, 30f, 180f), (38f, -2f, 270f) })
-            Deco(t, "Deco_House", x, z, yaw);
-        Deco(t, "Prop_Well", 23.5f, 0.5f);
-        Deco(t, "Prop_Hay", 23f, -30f); Deco(t, "Prop_Hay", 22.5f, 17f, 90f);
-        Deco(t, "Prop_Cart", 23.5f, -13f, 30f);
-        Deco(t, "Prop_Barrels", 22f, 31f);
-        for (int k = 0; k < 6; k++) Deco(t, "Prop_Fence", 21.3f, -46f + k * 4.2f);
-        for (int k = 0; k < 6; k++) Deco(t, "Prop_Fence", 21.3f, 20f + k * 4.2f);
-        var rng = new System.Random(5);
-        for (int k = 0; k < 16; k++)
+        new GameObject("V4_Town").transform.SetParent(t, false);
+        Box("Ground_TDirt", t, new Vector3(60f, 0.5f, 0f), new Vector3(104f, 1f, 190f), TownMat("TDirt") ?? M["Platform"]);
+        float cx = 58f, cz = 0f;
+        var busy = new List<Vector3>();
+        // peron → köy meydanı yolu + meydan halkası
+        PathSeg(t, "TStoneDark", 8.5f, 0f, cx - 9f, 0f, 3.2f); BusyLine(busy, 8.5f, 0f, cx, 0f, 4f);
+        for (int k = 0; k < 8; k++)
         {
-            float x = 34.5f + (float)rng.NextDouble() * 8f, z = -50f + k * 6.4f + (float)rng.NextDouble() * 2f;
-            if (Mathf.Abs(z + 2f) < 5f) x = 43f;   // arka evin önü boş kalsın
-            Deco(t, rng.NextDouble() < 0.5 ? "Prop_Tree" : "Prop_Pine", x, z, (float)rng.NextDouble() * 360f, false);
+            float a0 = k * Mathf.PI / 4f, a1 = (k + 1) * Mathf.PI / 4f;
+            PathSeg(t, "TStoneDark", cx + Mathf.Cos(a0) * 11f, Mathf.Sin(a0) * 11f, cx + Mathf.Cos(a1) * 11f, Mathf.Sin(a1) * 11f, 2.6f);
         }
-        for (int k = 0; k < 4; k++) Deco(t, "Prop_Lamp", 8.4f, -32f + k * 21f, 0f, false);
+        busy.Add(new Vector3(cx, 14f, cz));
+
+        (string f, string n, LootKind k, float x, float z, float D, float L, float H, LootKind[] c, float lurk, bool enc)[] houses =
+        {
+            ("Village_House", "Köy Evi", LootKind.Karisik, 32f, -30f, 8f, 8f, 2.9f, new[] { LootKind.Karisik, LootKind.Komur }, 0.25f, true),
+            ("Village_Barn", "Ahır", LootKind.Hurda, 52f, -46f, 10f, 12f, 3.6f, new[] { LootKind.Hurda, LootKind.Hurda, LootKind.Karisik }, 0.5f, true),
+            ("Village_Kahve", "Köy Kahvesi", LootKind.Karisik, 76f, -22f, 9f, 9f, 3.0f, new[] { LootKind.Karisik, LootKind.Komur, LootKind.Karisik }, 0.9f, true),
+            ("Village_Jandarma", "Jandarma", LootKind.Mermi, 74f, 26f, 8f, 10f, 3.0f, new[] { LootKind.Mermi, LootKind.Mermi, LootKind.Nadir }, 0.9f, true),
+            ("Village_CoalShed", "Kömürlük", LootKind.Komur, 38f, 28f, 8f, 8f, 3.0f, new[] { LootKind.Komur, LootKind.Komur }, 0f, false),
+            ("Village_House", "Muhtar Evi", LootKind.Karisik, 94f, 0f, 8f, 8f, 2.9f, new[] { LootKind.Karisik, LootKind.Nadir }, 0.7f, true),
+        };
+        foreach (var h in houses)
+        {
+            TownHouse(t, h.f, h.n, h.k, h.x, h.z, cx, cz, h.D, h.L, h.H, h.c, h.lurk, h.enc);
+            busy.Add(new Vector3(h.x, Mathf.Max(h.D, h.L) * 0.75f + 2f, h.z));
+            // binanın kapısından meydana patika
+            float yaw = FaceYaw(h.x, h.z, cx, cz) * Mathf.Deg2Rad;
+            float dx = -Mathf.Cos(yaw), dz = Mathf.Sin(yaw);
+            float sx = h.x + dx * (h.D * 0.5f + 1f), sz = h.z + dz * (h.D * 0.5f + 1f);
+            Vector2 dir = new Vector2(cx - sx, cz - sz); float len = Mathf.Max(0f, dir.magnitude - 11f);
+            dir.Normalize();
+            if (len > 1f) { PathSeg(t, "TStoneDark", sx, sz, sx + dir.x * len, sz + dir.y * len, 1.8f); BusyLine(busy, sx, sz, sx + dir.x * len, sz + dir.y * len, 3f); }
+        }
+        // kapalı evler, kuyu, saman, araba, çit, çamaşır vs.
+        foreach (var (x, z) in new[] { (100f, -38f), (98f, 40f), (28f, 62f), (78f, -64f), (20f, -62f), (56f, 60f) })
+        {
+            DecoYaw(t, "Deco_House", x, z, cx, cz); busy.Add(new Vector3(x, 8f, z));
+        }
+        Deco(t, "Prop_Well", cx, cz);
+        Deco(t, "Prop_Hay", 60f, -36f); Deco(t, "Prop_Hay", 45f, -50f, 90f); Deco(t, "Prop_Hay", 86f, 34f);
+        Deco(t, "Prop_Cart", 47f, 8f, 30f); Deco(t, "Prop_Cart", 84f, -8f, 120f);
+        Deco(t, "Prop_Barrels", 70f, 6f); Deco(t, "Prop_Barrels", 30f, -18f);
+        foreach (var (x, z) in new[] { (60f, -36f), (45f, -50f), (86f, 34f), (47f, 8f), (84f, -8f), (70f, 6f), (30f, -18f) }) busy.Add(new Vector3(x, 3f, z));
+        for (int k = 0; k < 7; k++) Deco(t, "Prop_Fence", 42f + k * 4.2f, -58f, 90f);
+        for (int k = 0; k < 6; k++) Deco(t, "Prop_Fence", 64f, 40f + k * 4.2f);
+        for (int k = 0; k < 4; k++) Deco(t, "Prop_Lamp", 14f + k * 10f, 2.4f, 0f, false);
+        Trees(t, 5, 46, 16f, 110f, -92f, 92f, busy);
         return SavePrefab(root, VillagePath);
     }
 
-    // ------------------------------------------------------------------ KASABA (Maden Kasabası)
+    // ------------------------------------------------------------------ KASABA (Maden Kasabası) — sokaklara dizili dükkânlar
     static GameObject BuildTown()
     {
         var root = new GameObject("Settlement_Kasaba");
         var t = root.transform;
-        new GameObject("V3_Town").transform.SetParent(t, false);
-        Ground(t, "TConcrete", 7.8f, 44f);
-        Strip(t, "Sidewalk", "TStone", 7.8f, 8.9f);
-        Strip(t, "Street", "TStoneDark", 21.0f, 26.0f);
+        new GameObject("V4_Town").transform.SetParent(t, false);
+        Box("Ground_TConcrete", t, new Vector3(60f, 0.5f, 0f), new Vector3(104f, 1f, 190f), TownMat("TConcrete") ?? M["Platform"]);
+        var busy = new List<Vector3>();
+        // ana cadde (peron → doğu) ve çapraz cadde (x = 58)
+        PathSeg(t, "TStoneDark", 8.5f, 0f, 104f, 0f, 6f); BusyLine(busy, 8.5f, 0f, 104f, 0f, 5f);
+        PathSeg(t, "TStoneDark", 58f, -80f, 58f, 80f, 6f); BusyLine(busy, 58f, -80f, 58f, 80f, 5f);
+        PathSeg(t, "TStoneDark", 58f, -46f, 100f, -46f, 4f); BusyLine(busy, 58f, -46f, 100f, -46f, 4f);
 
-        TownBuilding(t, "Town_Karakol", "Karakol", LootKind.Mermi, -40f, 11f, 12f, 3.4f, new[] { LootKind.Mermi, LootKind.Mermi, LootKind.Nadir }, 0.95f);
-        TownBuilding(t, "Town_Eczane", "Eczane", LootKind.Nadir, -24.5f, 10f, 10f, 3.3f, new[] { LootKind.Nadir, LootKind.Karisik }, 0.4f);
-        TownBuilding(t, "Town_Market", "Bakkal", LootKind.Karisik, -10f, 10f, 12f, 3.3f, new[] { LootKind.Karisik, LootKind.Karisik, LootKind.Mermi }, 0.85f);
-        TownBuilding(t, "Town_Garage", "Tamirhane", LootKind.Hurda, 7f, 11f, 14f, 4.0f, new[] { LootKind.Hurda, LootKind.Hurda, LootKind.Hurda }, 0.5f);
-        TownBuilding(t, "Town_Lokanta", "Lokanta", LootKind.Karisik, 23f, 10f, 10f, 3.3f, new[] { LootKind.Karisik, LootKind.Komur }, 0.85f);
-        TownBuilding(t, "Town_Mine", "Maden Ocağı", LootKind.Komur, 40f, 10f, 12f, 4.0f, new[] { LootKind.Komur, LootKind.Komur, LootKind.Komur }, 0.6f, false);
-
-        // sokağın karşısı: 2-3 katlı bloklar, su kulesi
-        Deco(t, "Deco_BlockA", 30.5f, -38f);
-        Deco(t, "Deco_BlockB", 30.5f, -25f);
-        Deco(t, "Deco_BlockA", 30.5f, -12f);
-        Deco(t, "Deco_House", 30f, 1f);
-        Deco(t, "Deco_BlockB", 30.5f, 14f);
-        Deco(t, "Deco_WaterTower", 31f, 30f);
-        Deco(t, "Deco_BlockA", 30.5f, 44f);
+        (string f, string n, LootKind k, float x, float z, float fx, float fz, float D, float L, float H, LootKind[] c, float lurk, bool enc)[] shops =
+        {
+            ("Town_Karakol", "Karakol", LootKind.Mermi, 30f, -17f, 30f, 0f, 11f, 12f, 3.4f, new[] { LootKind.Mermi, LootKind.Mermi, LootKind.Nadir }, 0.95f, true),
+            ("Town_Eczane", "Eczane", LootKind.Nadir, 42f, 16f, 42f, 0f, 10f, 10f, 3.3f, new[] { LootKind.Nadir, LootKind.Karisik }, 0.4f, true),
+            ("Town_Market", "Bakkal", LootKind.Karisik, 76f, -17f, 76f, 0f, 10f, 12f, 3.3f, new[] { LootKind.Karisik, LootKind.Karisik, LootKind.Mermi }, 0.85f, true),
+            ("Town_Garage", "Tamirhane", LootKind.Hurda, 78f, 19f, 78f, 0f, 11f, 14f, 4.0f, new[] { LootKind.Hurda, LootKind.Hurda, LootKind.Hurda }, 0.5f, true),
+            ("Town_Lokanta", "Lokanta", LootKind.Karisik, 42f, -48f, 58f, -48f, 10f, 10f, 3.3f, new[] { LootKind.Karisik, LootKind.Komur }, 0.85f, true),
+            ("Town_Mine", "Maden Ocağı", LootKind.Komur, 86f, 58f, 58f, 58f, 10f, 12f, 4.0f, new[] { LootKind.Komur, LootKind.Komur, LootKind.Komur }, 0.6f, false),
+        };
+        foreach (var h in shops)
+        {
+            TownHouse(t, h.f, h.n, h.k, h.x, h.z, h.fx, h.fz, h.D, h.L, h.H, h.c, h.lurk, h.enc);
+            busy.Add(new Vector3(h.x, Mathf.Max(h.D, h.L) * 0.75f + 2f, h.z));
+        }
+        PathSeg(t, "TStoneDark", 58f, 58f, 78f, 58f, 4f); BusyLine(busy, 58f, 58f, 78f, 58f, 4f);
+        // bloklar, su kulesi
+        foreach (var (f, x, z, fx, fz) in new[] {
+            ("Deco_BlockA", 24f, 18f, 24f, 0f), ("Deco_BlockB", 96f, -17f, 96f, 0f), ("Deco_BlockA", 96f, 18f, 96f, 0f),
+            ("Deco_BlockB", 72f, -62f, 72f, -46f), ("Deco_BlockA", 42f, 44f, 58f, 44f), ("Deco_House", 74f, 40f, 58f, 40f),
+            ("Deco_BlockB", 42f, -72f, 58f, -72f) })
+        { DecoYaw(t, f, x, z, fx, fz); busy.Add(new Vector3(x, 9f, z)); }
+        Deco(t, "Deco_WaterTower", 98f, -66f); busy.Add(new Vector3(98f, 6f, -66f));
         // sokak: lambalar, enkaz arabalar, bank, varil, moloz
-        for (int k = 0; k < 5; k++) { Deco(t, "Prop_Lamp", 8.4f, -40f + k * 20f, 0f, false); Deco(t, "Prop_Lamp", 25.6f, -30f + k * 20f, 0f, false); }
-        Deco(t, "Prop_Car", 23.2f, -18f, 8f); Deco(t, "Prop_Car", 23.6f, 31f, -12f); Deco(t, "Prop_Car", 22.8f, 3f, 180f);
-        Deco(t, "Prop_Bench", 21.5f, -32f, 180f); Deco(t, "Prop_Bench", 21.5f, 15f, 180f);
-        Deco(t, "Prop_Barrels", 21.6f, -3f); Deco(t, "Prop_Barrels", 21.6f, 37f);
-        Deco(t, "Prop_Rubble", 24f, -44f); Deco(t, "Prop_Rubble", 24.5f, 22f);
-        var rng = new System.Random(9);
-        for (int k = 0; k < 8; k++) Deco(t, "Prop_Pine", 38f + (float)rng.NextDouble() * 5f, -48f + k * 13f, 0f, false);
+        for (int k = 0; k < 5; k++) Deco(t, "Prop_Lamp", 18f + k * 20f, 3.6f, 0f, false);
+        for (int k = 0; k < 4; k++) Deco(t, "Prop_Lamp", 61.6f, -64f + k * 40f, 0f, false);
+        Deco(t, "Prop_Car", 50f, 1.5f, 8f); Deco(t, "Prop_Car", 88f, -1.5f, 190f); Deco(t, "Prop_Car", 59.5f, 30f, 95f); Deco(t, "Prop_Car", 57f, -28f, 80f);
+        Deco(t, "Prop_Bench", 66f, 3.8f, 180f); Deco(t, "Prop_Bench", 34f, -3.8f);
+        Deco(t, "Prop_Barrels", 62f, -10f); Deco(t, "Prop_Barrels", 88f, 10f);
+        Deco(t, "Prop_Rubble", 70f, 0.5f); Deco(t, "Prop_Rubble", 57f, 52f);
+        Trees(t, 9, 22, 14f, 110f, -92f, 92f, busy);
         return SavePrefab(root, TownPath);
     }
 
-    // ------------------------------------------------------------------ GARNİZON (Eski Garnizon)
+    // ------------------------------------------------------------------ GARNİZON (Eski Garnizon) — çitle çevrili kışla, gözetleme kuleleri
     static GameObject BuildGarrison()
     {
         var root = new GameObject("Settlement_Garnizon");
         var t = root.transform;
-        new GameObject("V3_Town").transform.SetParent(t, false);
-        Ground(t, "TDirt", 7.8f, 44f);
-        Strip(t, "Parade", "TConcrete", 21.5f, 27.5f);
+        new GameObject("V4_Town").transform.SetParent(t, false);
+        Box("Ground_TDirt", t, new Vector3(60f, 0.5f, 0f), new Vector3(104f, 1f, 190f), TownMat("TDirt") ?? M["Platform"]);
+        float cx = 66f, cz = 0f;
+        var busy = new List<Vector3>();
+        PathSeg(t, "TConcrete", 8.5f, 0f, 36f, 0f, 4f); BusyLine(busy, 8.5f, 0f, 36f, 0f, 4f);
+        Box("Parade", t, new Vector3(cx, 1.006f, cz), new Vector3(30f, 0.02f, 40f), TownMat("TConcrete") ?? M["Platform"], false);
+        busy.Add(new Vector3(cx, 22f, cz));
 
-        TownBuilding(t, "Garrison_Barracks", "Koğuş", LootKind.Karisik, -38f, 10f, 14f, 3.2f, new[] { LootKind.Karisik, LootKind.Mermi, LootKind.Komur }, 0.9f);
-        TownBuilding(t, "Garrison_Armory", "Cephanelik", LootKind.Mermi, -21f, 9f, 10f, 3.2f, new[] { LootKind.Mermi, LootKind.Mermi, LootKind.Nadir }, 0.95f);
-        TownBuilding(t, "Town_Eczane", "Revir", LootKind.Nadir, -7f, 10f, 10f, 3.3f, new[] { LootKind.Nadir, LootKind.Nadir }, 0.6f);
-        TownBuilding(t, "Town_Garage", "Garaj", LootKind.Hurda, 9.5f, 11f, 14f, 4.0f, new[] { LootKind.Hurda, LootKind.Hurda, LootKind.Hurda }, 0.6f);
-        TownBuilding(t, "Garrison_Barracks", "Subay Koğuşu", LootKind.Karisik, 26.5f, 10f, 14f, 3.2f, new[] { LootKind.Karisik, LootKind.Mermi }, 0.9f);
-        TownBuilding(t, "Village_CoalShed", "Kömür Deposu", LootKind.Komur, 42f, 8f, 8f, 3.0f, new[] { LootKind.Komur, LootKind.Komur }, 0f, false);
-
-        Deco(t, "Deco_Watchtower", 24.5f, -47f); Deco(t, "Deco_Watchtower", 24.5f, 47f); Deco(t, "Deco_Watchtower", 39f, 0f);
-        Deco(t, "Deco_BlockA", 33f, -30f, 0f); Deco(t, "Deco_BlockA", 33f, 22f, 0f);
-        foreach (float sz in new[] { -28.5f, -14f, 0.2f, 18f, 35.8f }) Deco(t, "Prop_Sandbags", 8.5f, sz);   // binaların arasında siper
-        for (int k = 0; k < 4; k++) Deco(t, "Prop_Sandbags", 28.5f, -10f + k * 4f);
-        Deco(t, "Prop_Car", 24f, -12f, 90f); Deco(t, "Prop_Car", 25f, 34f, 70f);
-        Deco(t, "Prop_Barrels", 22f, -26f); Deco(t, "Prop_Barrels", 22.5f, 18f); Deco(t, "Prop_Rubble", 25f, 4f);
-        for (int k = 0; k < 12; k++) Deco(t, "Prop_Fence", 42.5f, -48f + k * 8.4f);
-        for (int k = 0; k < 4; k++) Deco(t, "Prop_Lamp", 8.4f, -30f + k * 20f, 0f, false);
+        (string f, string n, LootKind k, float x, float z, float D, float L, float H, LootKind[] c, float lurk, bool enc)[] blds =
+        {
+            ("Garrison_Barracks", "Koğuş", LootKind.Karisik, 50f, -36f, 10f, 14f, 3.2f, new[] { LootKind.Karisik, LootKind.Mermi, LootKind.Komur }, 0.9f, true),
+            ("Garrison_Armory", "Cephanelik", LootKind.Mermi, 84f, -36f, 9f, 10f, 3.2f, new[] { LootKind.Mermi, LootKind.Mermi, LootKind.Nadir }, 0.95f, true),
+            ("Town_Eczane", "Revir", LootKind.Nadir, 94f, 4f, 10f, 10f, 3.3f, new[] { LootKind.Nadir, LootKind.Nadir }, 0.6f, true),
+            ("Town_Garage", "Garaj", LootKind.Hurda, 84f, 38f, 11f, 14f, 4.0f, new[] { LootKind.Hurda, LootKind.Hurda, LootKind.Hurda }, 0.6f, true),
+            ("Garrison_Barracks", "Subay Koğuşu", LootKind.Karisik, 50f, 38f, 10f, 14f, 3.2f, new[] { LootKind.Karisik, LootKind.Mermi }, 0.9f, true),
+            ("Village_CoalShed", "Kömür Deposu", LootKind.Komur, 42f, 12f, 8f, 8f, 3.0f, new[] { LootKind.Komur, LootKind.Komur }, 0f, false),
+        };
+        foreach (var h in blds)
+        {
+            TownHouse(t, h.f, h.n, h.k, h.x, h.z, cx, cz, h.D, h.L, h.H, h.c, h.lurk, h.enc);
+            busy.Add(new Vector3(h.x, Mathf.Max(h.D, h.L) * 0.75f + 2f, h.z));
+        }
+        // çevre çiti (kapı: x = 32, z = 0) ve kuleler
+        for (float z = -54f; z <= 54f; z += 4.2f) if (Mathf.Abs(z) > 5f) Deco(t, "Prop_Fence", 32f, z);
+        for (float z = -54f; z <= 54f; z += 4.2f) Deco(t, "Prop_Fence", 106f, z);
+        for (float x = 34f; x <= 104f; x += 4.2f) { Deco(t, "Prop_Fence", x, -56f, 90f); Deco(t, "Prop_Fence", x, 56f, 90f); }
+        foreach (var (x, z) in new[] { (36f, -52f), (102f, -52f), (36f, 52f), (102f, 52f) }) { Deco(t, "Deco_Watchtower", x, z); busy.Add(new Vector3(x, 5f, z)); }
+        foreach (float gz in new[] { -7f, 7f }) Deco(t, "Prop_Sandbags", 34.5f, gz);
+        for (int k = 0; k < 3; k++) Deco(t, "Prop_Sandbags", 70f, -12f + k * 4f);
+        Deco(t, "Deco_BlockA", 118f, -24f, 0f); Deco(t, "Deco_BlockA", 118f, 30f, 0f);
+        Deco(t, "Prop_Car", 60f, 16f, 90f); Deco(t, "Prop_Car", 74f, -18f, 70f);
+        Deco(t, "Prop_Barrels", 44f, -20f); Deco(t, "Prop_Barrels", 98f, 22f); Deco(t, "Prop_Rubble", 66f, 28f);
+        for (int k = 0; k < 4; k++) Deco(t, "Prop_Lamp", 14f + k * 6f, 2.6f, 0f, false);
+        Trees(t, 13, 26, 14f, 30f, -92f, 92f, busy);
+        Trees(t, 17, 14, 108f, 112f, -92f, 92f, busy);
         return SavePrefab(root, GarrisonPath);
     }
 

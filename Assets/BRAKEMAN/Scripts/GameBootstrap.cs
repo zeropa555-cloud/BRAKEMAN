@@ -18,6 +18,12 @@ public class GameBootstrap : MonoBehaviour
         Instance = this;
         Application.runInBackground = true;
         GameAudio.Ensure();
+        if (GetComponent<MenuDrive>() == null) gameObject.AddComponent<MenuDrive>();   // canlı menü arka planı
+        RadioChatter.Ensure(gameObject);                                              // telsiz anonsları
+        LootMapCamera.Ensure(gameObject);                                             // yağma haritası (tepeden)
+        DayCycle.Ensure(gameObject);
+        LootSites.Ensure(gameObject);
+        WeatherSystem.Ensure(gameObject);                                             // yağmur / kar / pus                                                 // rastgele yağma yerleşimleri                                                  // gece → şafak → gün doğumu
     }
 
     void Start()

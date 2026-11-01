@@ -1464,6 +1464,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Station
   stationName: "\u0130stasyon"
+  baseName: 
   distance: 450
   platformLength: 100
   safeZone: 0

@@ -8,7 +8,29 @@ public static class GameSettings
     public static float Fov = 75f;
     public static int Quality = -1;      // -1 = projenin varsayılanı
     public static bool Fullscreen = true;
+    /// <summary>Oyuncunun takma adı (boş = "Oyuncu N").</summary>
+    public static string PlayerName = "";
+    /// <summary>Telsiz anonsları (İngilizce ses + Türkçe altyazı).</summary>
+    public static bool RadioOn = true;
+    public const int NameMax = 14;
     static bool loaded;
+
+    public static void SetName(string n)
+    {
+        PlayerName = CleanName(n);
+        PlayerPrefs.SetString("brk_name", PlayerName);
+        PlayerPrefs.Save();
+    }
+
+    /// <summary>Boşlukları kırp, en fazla 14 harf ve ağ için 29 bayta sığsın (Türkçe harfler 2 bayt).</summary>
+    public static string CleanName(string n)
+    {
+        if (string.IsNullOrWhiteSpace(n)) return "";
+        n = n.Trim().Replace("\n", " ").Replace("<", "").Replace(">", "");
+        if (n.Length > NameMax) n = n.Substring(0, NameMax);
+        while (n.Length > 0 && System.Text.Encoding.UTF8.GetByteCount(n) > 29) n = n.Substring(0, n.Length - 1);
+        return n;
+    }
 
     public static void Load()
     {
@@ -19,6 +41,8 @@ public static class GameSettings
         Fov = PlayerPrefs.GetFloat("brk_fov", 75f);
         Quality = PlayerPrefs.GetInt("brk_quality", -1);
         Fullscreen = PlayerPrefs.GetInt("brk_full", Screen.fullScreen ? 1 : 0) == 1;
+        PlayerName = CleanName(PlayerPrefs.GetString("brk_name", ""));
+        RadioOn = PlayerPrefs.GetInt("brk_radio", 1) == 1;
         ApplyGlobal();
     }
 
@@ -29,6 +53,7 @@ public static class GameSettings
         PlayerPrefs.SetFloat("brk_fov", Fov);
         PlayerPrefs.SetInt("brk_quality", Quality);
         PlayerPrefs.SetInt("brk_full", Fullscreen ? 1 : 0);
+        PlayerPrefs.SetInt("brk_radio", RadioOn ? 1 : 0);
         PlayerPrefs.Save();
     }
 

@@ -2,6 +2,7 @@ using System.Collections;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
+using UnityEngine.Video;
 
 /// <summary>
 /// AÇILIŞ SAHNESİ (intro). Oyun açılınca menüden önce oynar; BOŞLUK / ESC / ENTER / tık ile geçilir.
@@ -9,6 +10,7 @@ using UnityEngine.UI;
 /// → ekip → kalkış → sis duvarından kaçış → BRAKEMAN · SON SEFER.
 /// Ses bandı tek parça (Resources/Intro/intro_audio: müzik + efekt + İngilizce seslendirme), altyazı Türkçe.
 /// Set (Prefabs/IntroSet) haritanın uzağında durur; çekim noktaları (Shot1..7 / From, To, Look) elle ayarlanabilir.
+/// En başta altın at-ejderha LOGO animasyonu oynar (Resources/Intro/logo_intro video + logo_audio; Blender: logo_anim.py).
 /// </summary>
 public class IntroDirector : MonoBehaviour
 {
@@ -60,6 +62,141 @@ public class IntroDirector : MonoBehaviour
     Color fogColorBase;
     bool fogWas;
 
+    bool logoPhase;
+
+    static bool SkipPressed()
+    {
+        var kb = Keyboard.current; var ms = Mouse.current;
+        return (kb != null && (kb.spaceKey.wasPressedThisFrame || kb.escapeKey.wasPressedThisFrame || kb.enterKey.wasPressedThisFrame))
+               || (ms != null && ms.leftButton.wasPressedThisFrame);
+    }
+
+    /// <summary>Altın logo videosu (VARKHUN): RenderTexture → tam ekran UI; bitince / geçilince kararır, intro başlar.</summary>
+    IEnumerator PlayLogo()
+    {
+        var clip = Resources.Load<VideoClip>("Intro/logo_intro");
+        if (clip == null) { Debug.LogWarning("[BRAKEMAN] Logo videosu yok: Resources/Intro/logo_intro"); yield break; }
+        int maskWas = cam.cullingMask;
+        Color bgWas = cam.backgroundColor;
+        cam.cullingMask = 0;                    // logo sırasında set görünmesin
+        cam.backgroundColor = Color.black;
+
+        // tam ekran siyah perde + video görüntüsü (en üstte)
+        var cgo = new GameObject("LogoCanvas", typeof(Canvas), typeof(CanvasScaler), typeof(CanvasGroup));
+        var lc = cgo.GetComponent<Canvas>();
+        lc.renderMode = RenderMode.ScreenSpaceOverlay;
+        lc.sortingOrder = 900;
+        var sc = cgo.GetComponent<CanvasScaler>();
+        sc.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+        sc.referenceResolution = new Vector2(1920, 1080);
+        sc.matchWidthOrHeight = 0.5f;
+        var group = cgo.GetComponent<CanvasGroup>();
+        var bgo = new GameObject("Black", typeof(RectTransform), typeof(Image));
+        bgo.transform.SetParent(cgo.transform, false);
+        var brt = (RectTransform)bgo.transform; brt.anchorMin = Vector2.zero; brt.anchorMax = Vector2.one; brt.offsetMin = brt.offsetMax = Vector2.zero;
+        bgo.GetComponent<Image>().color = Color.black;
+        var rt = new RenderTexture((int)clip.width, (int)clip.height, 0);
+        var igo = new GameObject("Video", typeof(RectTransform), typeof(RawImage), typeof(AspectRatioFitter));
+        igo.transform.SetParent(cgo.transform, false);
+        var raw = igo.GetComponent<RawImage>();
+        raw.texture = rt;
+        raw.color = new Color(1f, 1f, 1f, 0f);
+        var fit = igo.GetComponent<AspectRatioFitter>();
+        fit.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
+        fit.aspectRatio = (float)clip.width / Mathf.Max(1, (int)clip.height);
+
+        var vp = cgo.AddComponent<VideoPlayer>();
+        vp.playOnAwake = false;
+        vp.renderMode = VideoRenderMode.RenderTexture;
+        vp.targetTexture = rt;
+        vp.audioOutputMode = VideoAudioOutputMode.None;
+        vp.isLooping = false;
+        vp.skipOnDrop = true;
+        vp.clip = clip;
+        bool failed = false;
+        vp.errorReceived += (_, msg) => { failed = true; Debug.LogWarning("[BRAKEMAN] Logo videosu oynatılamadı: " + msg); };
+        vp.Prepare();
+        for (float w = 0f; !vp.isPrepared && !failed && w < 6f; w += Time.unscaledDeltaTime) yield return null;
+
+        AudioSource la = null;
+        if (vp.isPrepared && !failed)
+        {
+            var aud = Resources.Load<AudioClip>("Intro/logo_audio");
+            vp.Play();
+            // ilk kare gelene kadar bekle (siyah), sonra ses ile birlikte başlat
+            for (float w = 0f; vp.frame < 1 && w < 2f; w += Time.unscaledDeltaTime) yield return null;
+            if (aud != null)
+            {
+                la = cam.gameObject.AddComponent<AudioSource>();
+                la.clip = aud; la.spatialBlend = 0f; la.volume = 1f;
+                la.Play();
+            }
+            raw.color = Color.white;
+            float len = (float)clip.length, tt = 0f;
+            bool skipped = false;
+            while (tt < len && !failed)
+            {
+                tt += Time.unscaledDeltaTime;
+                if (tt > 0.4f && SkipPressed()) { skipped = true; break; }
+                raw.color = new Color(1f, 1f, 1f, Mathf.Clamp01((len - tt) / 0.8f));   // sonda siyaha kararır
+                if (!vp.isPlaying && tt > 1f) break;
+                yield return null;
+            }
+            if (skipped)
+            {
+                float a0 = raw.color.a, v0 = la != null ? la.volume : 0f;
+                for (float k = 0f; k < 1f; k += Time.unscaledDeltaTime / 0.35f)
+                {
+                    raw.color = new Color(1f, 1f, 1f, Mathf.Lerp(a0, 0f, k));
+                    if (la != null) la.volume = Mathf.Lerp(v0, 0f, k);
+                    yield return null;
+                }
+                if (la != null) Destroy(la);
+            }
+            else if (la != null) Destroy(la, 2.2f);   // ateşin çıtırtısı biraz sürsün
+        }
+        vp.Stop();
+        for (float w = 0f; w < 0.35f; w += Time.unscaledDeltaTime) yield return null;   // kısa siyah nefes
+        Destroy(cgo);
+        rt.Release(); Destroy(rt);
+        cam.cullingMask = maskWas;
+        cam.backgroundColor = bgWas;
+    }
+
+    static IntroDirector inst;
+    bool homesSaved;
+
+    /// <summary>Ana menüden introyu yeniden oynat.</summary>
+    public static bool CanReplay => inst != null && !Playing && inst.content != null;
+
+    public static void Replay()
+    {
+        if (!CanReplay) return;
+        inst.Restart();
+    }
+
+    void Restart()
+    {
+        // önceki oynatmanın taşıdığı şeyleri yerine koy
+        if (homesSaved)
+        {
+            if (propTrain != null) propTrain.localPosition = trainHome;
+            if (fogWall != null) fogWall.localPosition = fogWallHome;
+            if (crew != null && crewHome != null) for (int i = 0; i < crew.Length; i++) if (crew[i] != null) crew[i].localPosition = crewHome[i];
+            if (walkers != null && walkerHome != null) for (int i = 0; i < walkers.Length; i++) if (walkers[i] != null) walkers[i].localPosition = walkerHome[i];
+        }
+        if (fogPs != null) foreach (var ps in fogPs) if (ps != null) Destroy(ps.gameObject);
+        fogPs = null;
+        finished = false;
+        skipping = false;
+        fired = false;
+        t = 0f;
+        enabled = true;
+        StartCoroutine(Begin());
+    }
+
+    void Awake() => inst = this;
+
     void Start()
     {
         if (content != null) content.gameObject.SetActive(false);
@@ -86,6 +223,11 @@ public class IntroDirector : MonoBehaviour
         cgo.AddComponent<AudioListener>();
         cgo.tag = "MainCamera";
 
+        // ---- önce logo
+        logoPhase = true;
+        yield return PlayLogo();
+        logoPhase = false;
+
         fogWas = RenderSettings.fog;
         fogDensityBase = RenderSettings.fogDensity;
         fogColorBase = RenderSettings.fogColor;
@@ -97,10 +239,14 @@ public class IntroDirector : MonoBehaviour
         audioSrc.volume = 1f;
         if (clip != null) audioSrc.Play();
 
-        if (propTrain != null) trainHome = propTrain.localPosition;
-        if (fogWall != null) fogWallHome = fogWall.localPosition;
-        if (crew != null) { crewHome = new Vector3[crew.Length]; for (int i = 0; i < crew.Length; i++) if (crew[i] != null) crewHome[i] = crew[i].localPosition; }
-        if (walkers != null) { walkerHome = new Vector3[walkers.Length]; for (int i = 0; i < walkers.Length; i++) if (walkers[i] != null) walkerHome[i] = walkers[i].localPosition; }
+        if (!homesSaved)
+        {
+            homesSaved = true;
+            if (propTrain != null) trainHome = propTrain.localPosition;
+            if (fogWall != null) fogWallHome = fogWall.localPosition;
+            if (crew != null) { crewHome = new Vector3[crew.Length]; for (int i = 0; i < crew.Length; i++) if (crew[i] != null) crewHome[i] = crew[i].localPosition; }
+            if (walkers != null) { walkerHome = new Vector3[walkers.Length]; for (int i = 0; i < walkers.Length; i++) if (walkers[i] != null) walkerHome[i] = walkers[i].localPosition; }
+        }
         BuildFog();
         BuildUi();
         t = 0f;
@@ -205,7 +351,7 @@ public class IntroDirector : MonoBehaviour
     // ------------------------------------------------------------------ her kare
     void Update()
     {
-        if (!Playing || cam == null) return;
+        if (!Playing || cam == null || logoPhase) return;
         float dt = Time.deltaTime;
         // ses ile birebir zaman (kare atlamalarında kaymasın)
         if (audioSrc != null && audioSrc.clip != null && audioSrc.isPlaying) t = audioSrc.time;

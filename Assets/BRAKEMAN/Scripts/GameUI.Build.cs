@@ -98,6 +98,8 @@ public partial class GameUI
         vignette.rectTransform.Fill();
 
         BuildHud(root);
+        BuildTutorial(hudRoot.transform);
+        BuildRadioSub(hudRoot.transform);
 
         dimmer = Img(root, "Dimmer", null, new Color(0.01f, 0.012f, 0.014f, 0.72f), true).gameObject;
         dimmer.GetComponent<RectTransform>().Fill();
@@ -109,8 +111,15 @@ public partial class GameUI
         BuildUpgrades(root);
         BuildShop(root);
         BuildRouteMap(root);
+        BuildLootMap(root, hudRoot.transform);
         BuildDev(root);
+        BuildHowTo(root);
+        BuildAchievements(root);
         BuildSettings(root);
+        BuildLoading(root);
+        BuildPhoto();
+        BuildTraitor(root);
+        BuildWeatherChip();
 
         // Film greni (en üstte, çok hafif)
         grain = Img(root, "Grain", Spr("grain"), new Color(1f, 1f, 1f, 0.2f));
@@ -136,6 +145,9 @@ public partial class GameUI
         bottom.rectTransform.offsetMin = bottom.rectTransform.offsetMax = Vector2.zero;
 
         // --- Başlık bloğu ---
+        var emblem = Img(panel, "Emblem", Spr("logo_emblem"), Color.white);
+        emblem.preserveAspect = true;
+        emblem.rectTransform.Place(ML, ML, new Vector2(128f, 428f), new Vector2(118f, 118f));
         var kicker = Label(panel, "Kicker", "KIYAMET SONRASI   ·   4 KİŞİLİK CO-OP", Bold, 24, Accent);
         kicker.rectTransform.Place(ML, ML, new Vector2(140f, 330f), new Vector2(800f, 30f));
         var stripe = Img(panel, "KickerLine", null, Accent);
@@ -149,18 +161,28 @@ public partial class GameUI
         tag.rectTransform.Place(ML, ML, new Vector2(140f, 40f), new Vector2(800f, 36f));
 
         // --- Menü düğmeleri ---
-        var list = Node("MenuList", panel).Place(ML, new Vector2(0f, 1f), new Vector2(110f, -40f), new Vector2(460f, 260f));
-        var play = Btn(list, "Oyna", "play", BtnStyle.Menu, new Vector2(460f, 72f), () => playOpen = !playOpen);
+        var list = Node("MenuList", panel).Place(ML, new Vector2(0f, 1f), new Vector2(110f, -24f), new Vector2(460f, 440f));
+        var mb = new Vector2(460f, 56f);
+        const float step = 62f;
+        var play = Btn(list, "Oyna", "play", BtnStyle.Menu, mb, () => playOpen = !playOpen);
         playBtn = play;
-        play.GetComponent<RectTransform>().Place(TL, TL, new Vector2(0f, 0f), new Vector2(460f, 72f));
-        var sett = Btn(list, "Ayarlar", "settings", BtnStyle.Menu, new Vector2(460f, 72f), () => settingsOpen = true);
-        sett.GetComponent<RectTransform>().Place(TL, TL, new Vector2(0f, -82f), new Vector2(460f, 72f));
-        var quit = Btn(list, "Çıkış", "exit", BtnStyle.Menu, new Vector2(460f, 72f), Quit);
-        quit.GetComponent<RectTransform>().Place(TL, TL, new Vector2(0f, -164f), new Vector2(460f, 72f));
+        play.GetComponent<RectTransform>().Place(TL, TL, new Vector2(0f, 0f), mb);
+        quickBtn = Btn(list, "Hızlı sunum", "train", BtnStyle.Menu, mb, StartQuickShow);
+        quickBtn.GetComponent<RectTransform>().Place(TL, TL, new Vector2(0f, -step), mb);
+        var how = Btn(list, "Nasıl oynanır", "people", BtnStyle.Menu, mb, () => howOpen = true);
+        how.GetComponent<RectTransform>().Place(TL, TL, new Vector2(0f, -step * 2), mb);
+        var ach = Btn(list, "Başarımlar", "gem", BtnStyle.Menu, mb, () => achOpen = true);
+        ach.GetComponent<RectTransform>().Place(TL, TL, new Vector2(0f, -step * 3), mb);
+        introBtn = Btn(list, "İntroyu izle", "flag", BtnStyle.Menu, mb, () => { playOpen = false; IntroDirector.Replay(); });
+        introBtn.GetComponent<RectTransform>().Place(TL, TL, new Vector2(0f, -step * 4), mb);
+        var sett = Btn(list, "Ayarlar", "settings", BtnStyle.Menu, mb, () => settingsOpen = true);
+        sett.GetComponent<RectTransform>().Place(TL, TL, new Vector2(0f, -step * 5), mb);
+        var quit = Btn(list, "Çıkış", "exit", BtnStyle.Menu, mb, Quit);
+        quit.GetComponent<RectTransform>().Place(TL, TL, new Vector2(0f, -step * 6), mb);
 
         // --- Oyuna gir paneli ---
         var card = CardPanel(panel, "PlayCard", new Color(0.035f, 0.04f, 0.045f, 0.9f), new Color(1f, 1f, 1f, 0.1f));
-        card.Place(MR, MR, new Vector2(-130f, 30f), new Vector2(620f, 660f));
+        card.Place(MR, MR, new Vector2(-130f, 30f), new Vector2(620f, 740f));
         playCard = card;
         playGroup = card.gameObject.AddComponent<CanvasGroup>();
         playGroup.alpha = 0f;
@@ -169,7 +191,16 @@ public partial class GameUI
         x.GetComponent<RectTransform>().Place(TR, TR, new Vector2(-28f, -34f), new Vector2(110f, 40f));
         Heading(card, "Oyuna gir", 60, TL, TL, new Vector2(34f, -28f), 500f);
 
-        float y = -130f;
+        // takma ad: başkaları kafanın üstünde, duyurularda ve karnede bunu görür
+        var nl = Label(card, "NameLbl", "ADIN", Bold, 24, Accent);
+        nl.rectTransform.Place(TL, TL, new Vector2(34f, -112f), new Vector2(90f, 50f));
+        nameField = Field(card, "Takma adın (ör. Keos)", new Vector2(462f, 50f));
+        nameField.GetComponent<RectTransform>().Place(TL, TL, new Vector2(124f, -112f), new Vector2(462f, 50f));
+        nameField.characterLimit = GameSettings.NameMax;
+        nameField.text = GameSettings.PlayerName;
+        nameField.onEndEdit.AddListener(v => { GameSettings.SetName(v); nameField.text = GameSettings.PlayerName; });
+
+        float y = -200f;
         BuildJoinSection(card, ref y, "lan", "LAN  ·  AYNI AĞ", "Aynı Wi-Fi / ağdaki arkadaşlarınla.",
             "Sunucu kur", () => BrakemanNetwork.Instance?.HostLan(),
             "IP adresi (boş = bu bilgisayar)", out ipField, out var hostLan, out var joinLan,
@@ -188,19 +219,23 @@ public partial class GameUI
 
         // --- Durum satırı ---
         var st = CardPanel(panel, "Status", new Color(0.05f, 0.05f, 0.055f, 0.92f), AccentDim);
-        st.Place(MR, MR, new Vector2(-130f, -340f), new Vector2(620f, 64f));
+        st.Place(MR, MR, new Vector2(-130f, -390f), new Vector2(620f, 64f));
         statusRoot = st.gameObject;
         statusText = Label(st, "Text", "", Bold, 22, Ink, TextAnchor.MiddleCenter);
         statusText.rectTransform.Fill(16, 0, 16, 0);
 
         // --- Alt bilgi ---
         var help = Label(panel, "Help", "WASD hareket   ·   E / Q etkileşim   ·   Sol tık vur   ·   F fener   ·   M harita   ·   Esc menü", Body, 20, Faint);
-        help.rectTransform.Place(BL, BL, new Vector2(140f, 34f), new Vector2(1000f, 30f));
+        help.rectTransform.Place(BL, BL, new Vector2(140f, 16f), new Vector2(1000f, 30f));
         var ver = Label(panel, "Version", "v0.7  ·  PROTOTİP", Bold, 18, Faint, TextAnchor.LowerRight);
         ver.rectTransform.Place(BR, BR, new Vector2(-40f, 34f), new Vector2(400f, 30f));
     }
 
     RectTransform playCard;
+    InputField nameField;
+    UiButton[] diffBtns;
+    Text diffDesc;
+    UiButton radioBtn;
     CanvasGroup playGroup;
     UiButton playBtn;
     bool playOpen;
@@ -252,7 +287,7 @@ public partial class GameUI
         holder.rectTransform.Fill();
         settingsPanel = holder.gameObject;
         var panel = CardPanel(holder.transform, "Settings", Bg, new Color(1f, 1f, 1f, 0.12f));
-        panel.Center(Vector2.zero, new Vector2(760f, 720f));
+        panel.Center(Vector2.zero, new Vector2(760f, 870f));
         Heading(panel, "Ayarlar", 64, TL, TL, new Vector2(40f, -30f), 500f);
 
         float y = -150f;
@@ -282,6 +317,20 @@ public partial class GameUI
             GameSettings.ApplyGlobal();
         });
         fullBtn.GetComponent<RectTransform>().Place(TL, TL, new Vector2(270f, y - 4f), new Vector2(440f, 52f));
+        y -= 72f;
+        var tutBtn = Btn(panel, "Öğreticiyi tekrar göster", null, BtnStyle.Secondary, new Vector2(440f, 52f), () =>
+        {
+            ResetTutorial();
+            PlayerController.Local?.ShowNotice("Öğretici sıfırlandı — bir sonraki seferde baştan gösterilecek.", 3f);
+        });
+        tutBtn.GetComponent<RectTransform>().Place(TL, TL, new Vector2(270f, y - 4f), new Vector2(440f, 52f));
+        y -= 72f;
+        radioBtn = Btn(panel, "Telsiz anonsları", null, BtnStyle.Secondary, new Vector2(440f, 52f), () =>
+        {
+            GameSettings.RadioOn = !GameSettings.RadioOn;
+            GameSettings.Save();
+        });
+        radioBtn.GetComponent<RectTransform>().Place(TL, TL, new Vector2(270f, y - 4f), new Vector2(440f, 52f));
 
         var close = Btn(panel, "Kaydet ve kapat", "check", BtnStyle.Primary, new Vector2(360f, 64f), () =>
         {
@@ -394,6 +443,19 @@ public partial class GameUI
         waitText.rectTransform.Place(BC, BC, new Vector2(0f, 72f), new Vector2(900f, 60f));
         var leave = Btn(panel, "Bağlantıyı kes", "exit", BtnStyle.Danger, new Vector2(280f, 58f), () => BrakemanNetwork.Instance?.Leave());
         leave.GetComponent<RectTransform>().Place(BL, BL, new Vector2(120f, 74f), new Vector2(280f, 58f));
+
+        // zorluk (kurucu seçer, herkes görür)
+        var dl = Label(panel, "DiffLbl", "ZORLUK", Bold, 22, Accent, TextAnchor.MiddleRight);
+        dl.rectTransform.Place(BR, BR, new Vector2(-600f, 74f), new Vector2(140f, 58f));
+        diffBtns = new UiButton[3];
+        for (int i = 0; i < 3; i++)
+        {
+            byte d = (byte)i;
+            diffBtns[i] = Btn(panel, RoleManager.DiffName(i), null, BtnStyle.Secondary, new Vector2(146f, 58f), () => RoleManager.Instance?.SetDifficultyRpc(d), 26);
+            diffBtns[i].GetComponent<RectTransform>().Place(BR, BR, new Vector2(-120f - (2 - i) * 156f, 74f), new Vector2(146f, 58f));
+        }
+        diffDesc = Label(panel, "DiffDesc", "", Body, 19, Muted, TextAnchor.MiddleRight);
+        diffDesc.rectTransform.Place(BR, BR, new Vector2(-120f, 34f), new Vector2(620f, 30f));
     }
 
     void OnRoleClicked(int index)
@@ -860,11 +922,11 @@ public partial class GameUI
         endPanel = panel.gameObject;
 
         endIcon = IconImg(panel, "flag", Accent, 96f);
-        endIcon.rectTransform.Center(new Vector2(0f, 330f), new Vector2(96f, 96f));
+        endIcon.rectTransform.Center(new Vector2(0f, 400f), new Vector2(80f, 80f));
         endKicker = Label(panel, "Kicker", "", Bold, 28, Muted, TextAnchor.MiddleCenter);
-        endKicker.rectTransform.Center(new Vector2(0f, 255f), new Vector2(900f, 34f));
-        endTitle = Label(panel, "Title", "", Head, 130, Accent, TextAnchor.MiddleCenter);
-        endTitle.rectTransform.Center(new Vector2(0f, 160f), new Vector2(1600f, 140f));
+        endKicker.rectTransform.Center(new Vector2(0f, 338f), new Vector2(900f, 34f));
+        endTitle = Label(panel, "Title", "", Head, 110, Accent, TextAnchor.MiddleCenter);
+        endTitle.rectTransform.Center(new Vector2(0f, 262f), new Vector2(1600f, 120f));
 
         string[] icons = { "people", "train", "wagon" };
         string[] labels = { "KURTARILAN YOLCU", "KAT EDİLEN YOL", "SAĞLAM VAGON" };
@@ -872,25 +934,27 @@ public partial class GameUI
         for (int i = 0; i < 3; i++)
         {
             var c = CardPanel(panel, "Stat" + i, new Color(0.04f, 0.045f, 0.05f, 0.94f), new Color(1f, 1f, 1f, 0.1f));
-            c.Center(new Vector2(-360f + i * 360f, -40f), new Vector2(330f, 190f));
+            c.Center(new Vector2(-360f + i * 360f, 120f), new Vector2(330f, 140f));
             var ic = IconImg(c, icons[i], Accent, 34f);
             ic.rectTransform.Place(TL, TL, new Vector2(24f, -22f), new Vector2(34f, 34f));
             var l = Label(c, "Lbl", labels[i], Bold, 19, Muted);
             l.rectTransform.Place(TL, TL, new Vector2(70f, -26f), new Vector2(240f, 26f));
-            endStatValue[i] = Label(c, "Val", "", Head, 86, Ink);
-            endStatValue[i].rectTransform.Place(BL, BL, new Vector2(24f, 16f), new Vector2(290f, 100f));
+            endStatValue[i] = Label(c, "Val", "", Head, 66, Ink);
+            endStatValue[i].rectTransform.Place(BL, BL, new Vector2(24f, 10f), new Vector2(290f, 76f));
         }
+
+        BuildEndStats(panel);
 
         // gizli görev açıklaması
         endMission = Label(panel, "Mission", "", Bold, 26, Ink, TextAnchor.MiddleCenter);
-        endMission.rectTransform.Center(new Vector2(0f, -165f), new Vector2(1500f, 40f));
+        endMission.rectTransform.Center(new Vector2(0f, -350f), new Vector2(1500f, 40f));
 
         restartBtn = Btn(panel, "Yeniden başla", "play", BtnStyle.Primary, new Vector2(400f, 76f), () => RoleManager.Instance?.RestartRpc());
-        restartBtn.GetComponent<RectTransform>().Center(new Vector2(-215f, -250f), new Vector2(400f, 76f));
+        restartBtn.GetComponent<RectTransform>().Center(new Vector2(-215f, -430f), new Vector2(400f, 76f));
         endWait = Label(panel, "Wait", "Host'un yeniden başlatması bekleniyor...", Bold, 26, Accent, TextAnchor.MiddleCenter);
-        endWait.rectTransform.Center(new Vector2(-215f, -250f), new Vector2(520f, 60f));
+        endWait.rectTransform.Center(new Vector2(-215f, -430f), new Vector2(520f, 60f));
         var leave = Btn(panel, "Bağlantıyı kes", "exit", BtnStyle.Danger, new Vector2(400f, 76f), () => BrakemanNetwork.Instance?.Leave());
-        leave.GetComponent<RectTransform>().Center(new Vector2(215f, -250f), new Vector2(400f, 76f));
+        leave.GetComponent<RectTransform>().Center(new Vector2(215f, -430f), new Vector2(400f, 76f));
     }
 
     // =====================================================================

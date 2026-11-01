@@ -125,7 +125,7 @@ public class TurretSystem : NetworkBehaviour
                     {
                         fireTimer[i] = Interval(s.level);
                         Vector3 aim = best.transform.position + Vector3.up * (best.IsGiant.Value ? 1.6f : 0.8f);
-                        best.TakeDamage(Damage(s.level));
+                        best.TakeDamage(Damage(s.level), PlayerRole.None, true);
                         hp -= Wear(s.level);
                         ShotRpc(i, TrainBody.ToLocal(aim));
                     }

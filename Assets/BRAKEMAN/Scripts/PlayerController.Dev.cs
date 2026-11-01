@@ -18,6 +18,13 @@ public partial class PlayerController
         DevMode.Flags = flags;
     }
 
+    /// <summary>Sunucu → herkes: ışık / hava (gece, şafak, gündüz, kızıl sis).</summary>
+    [Rpc(SendTo.ClientsAndHost)]
+    public void DevLookRpc(int look)
+    {
+        DevMode.ApplyLook(look);
+    }
+
     /// <summary>Sunucu → sahibi: trene ışınlan.</summary>
     [Rpc(SendTo.Owner)]
     public void DevBoardRpc()

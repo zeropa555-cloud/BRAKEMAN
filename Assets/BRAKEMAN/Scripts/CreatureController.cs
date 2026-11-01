@@ -327,7 +327,7 @@ public class CreatureController : NetworkBehaviour
         stunTimer = Mathf.Max(stunTimer, 0.8f);
     }
 
-    public void TakeDamage(float amount)
+    public void TakeDamage(float amount, PlayerRole by = PlayerRole.None, bool turret = false)
     {
         if (!IsServer || state == State.Dying) return;
         if (isLurker && !awake)
@@ -336,7 +336,7 @@ public class CreatureController : NetworkBehaviour
             if (p != null) Wake(p);
         }
         float h = Health.Value - amount;
-        if (h <= 0f) Die();
+        if (h <= 0f) { RunStats.Kill(by, turret); Die(); }
         else Health.Value = h;
     }
 

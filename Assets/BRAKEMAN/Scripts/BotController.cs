@@ -161,7 +161,7 @@ public class BotController : NetworkBehaviour
         bool onPlatform = tb != null && tcNow != null && tcNow.IsAtStation(out _) && me.y > 0.8f && Mathf.Abs(me.x) < 22f
                           && lz > tb.rearZ - 15f && lz < tb.frontZ + 15f;
         var lootSt = LootAssign.CurrentLootStation; // yağma yerleşiminde gezebilir
-        if (lootSt != null && me.y > 0.8f && me.x > -3f && me.x < 22f && Mathf.Abs(me.z - lootSt.transform.position.z) < 56f)
+        if (lootSt != null && me.y > 0.8f && me.x > -3f && me.x < 130f && Mathf.Abs(me.z - lootSt.transform.position.z) < 110f)   // dağınık yerleşim
             onPlatform = true;
         // Rayda enkaz varken temizlemeye inen bot yerde (trenin önünde / yanında) durabilir
         var evBlock = EventDirector.Instance;
@@ -613,6 +613,7 @@ public class BotController : NetworkBehaviour
                 Work(0.3f);
                 if (lootTimer >= lootTarget.openTime)
                 {
+                    if (!sup.IsLooted(lootTarget.Id)) RunStats.Add(PlayerRole.Makasci, RunStats.Stat.Loot);
                     sup.Loot(lootTarget.Id, lootTarget.Kind, "Makasçı bot");
                     lootTarget = null;
                 }
@@ -641,7 +642,7 @@ public class BotController : NetworkBehaviour
         {
             if (c == null || c.Station != st || c.IsLooted) continue;
             float dist = Vector3.Distance(c.transform.position, transform.position);
-            if (dist > 60f) continue;
+            if (dist > 150f) continue;
             var z = c.GetComponentInParent<LootZone>();
             if (CreatureController.LurkerIn(z)) continue;   // içeride zombi var: bot girmez (oyuncular temizlesin)
             bool humanThere = false;
@@ -924,7 +925,7 @@ public class BotController : NetworkBehaviour
         if (flat.sqrMagnitude > 0.01f) FaceRotation(Quaternion.LookRotation(flat), dt);
         if (cooldown <= 0f && flat.magnitude < 3.2f)
         {
-            giant.TakeDamage(MeleeStats.Of(MeleeStats.ForRole(Role.Value)).damage); // pencereden rolün aleti
+            giant.TakeDamage(MeleeStats.Of(MeleeStats.ForRole(Role.Value)).damage, Role.Value); // pencereden rolün aleti
             PunchCount.Value++;
             cooldown = 0.6f;
         }

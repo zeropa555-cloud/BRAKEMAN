@@ -10,6 +10,9 @@ using UnityEngine;
 public class Station : MonoBehaviour
 {
     public string stationName = "İstasyon";
+    /// <summary>Asıl ad (yerleşim tipi değişince stationName değişir).</summary>
+    [HideInInspector] public string baseName;
+    public string BaseName => string.IsNullOrEmpty(baseName) ? stationName : baseName;
     public float distance = 450f;
     public float platformLength = 100f;
     [Tooltip("Güvenli bölge: sis durur, yaratık gelmez, ekip hazır olana kadar tren bekler.")]
@@ -18,7 +21,7 @@ public class Station : MonoBehaviour
     public bool optional;
 
     /// <summary>Tren buraya uğrayacak mı (yan koldaysa kavşakta seçilmiş olmalı).</summary>
-    public bool Active => !optional || SwitchSystem.IsLootChosen(index);
+    public bool Active => !optional || SwitchSystem.IsLootChosen(index) || MenuDrive.Running;   // menüde bütün köyler görünür
 
     /// <summary>WorldScroller.stations içindeki sırası (ganimet kimlikleri için).</summary>
     [HideInInspector] public int index;

@@ -255,6 +255,7 @@ public class Kitchen : NetworkBehaviour
             if (Pass[i] != 0) continue;
             foreach (var (ing, n) in Needs(d)) Pantry[(int)ing] -= n;
             Pass[i] = Pack(d, q);
+            RunStats.Add(PlayerRole.Asci, RunStats.Stat.Cook);
             return true;
         }
         return false;
@@ -317,7 +318,11 @@ public class Kitchen : NetworkBehaviour
         var po = SecretMission.VipObject(passenger);
         if (po == null || (pc.transform.position - po.transform.position).sqrMagnitude > 16f) return;
         byte carried = pc.CarryDish.Value;
-        if (Serve(passenger, carried, LootAssign.PlayerName(pc).Replace(" (sen)", ""))) pc.CarryDish.Value = 0;
+        if (Serve(passenger, carried, LootAssign.PlayerName(pc).Replace(" (sen)", "")))
+        {
+            pc.CarryDish.Value = 0;
+            RunStats.Add(RunStats.RoleOf(pc.OwnerClientId), RunStats.Stat.Serve);
+        }
         else Tell(p.Receive.SenderClientId, "Bu yolcu bunu istemiyor");
     }
 
@@ -379,6 +384,7 @@ public class Kitchen : NetworkBehaviour
     {
         if (!IsServer || bot == null || bot.CarryDish.Value == 0) return false;
         if (!Serve(passenger, bot.CarryDish.Value, "Aşçı bot")) return false;
+        RunStats.Add(PlayerRole.Asci, RunStats.Stat.Serve);
         bot.CarryDish.Value = 0;
         return true;
     }

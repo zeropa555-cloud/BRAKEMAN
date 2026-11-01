@@ -44,6 +44,7 @@ public class Economy : NetworkBehaviour
     {
         if (!IsServer || amount <= 0) return;
         Money.Value += amount;
+        RunStats.Earned(amount);
         EarnFxRpc(amount, why);
     }
 

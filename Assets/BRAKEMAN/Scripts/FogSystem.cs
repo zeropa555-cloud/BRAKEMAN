@@ -28,7 +28,7 @@ public class FogSystem : NetworkBehaviour
     bool caughtAnnounced;
     int lastBand;
 
-    public float Speed => (baseSpeed + speedGain * Mathf.Clamp01(TrainController.CurrentDistance / finalDistance)) * (Time.time < slowUntil ? 0.4f : 1f) * RandomEvents.FogSpeedMul;
+    public float Speed => (baseSpeed + speedGain * Mathf.Clamp01(TrainController.CurrentDistance / finalDistance)) * (Time.time < slowUntil ? 0.4f : 1f) * RandomEvents.FogSpeedMul * RoleManager.DiffMul(0.75f, 1.25f);
 
     float slowUntil, flareClear;
 
@@ -54,7 +54,40 @@ public class FogSystem : NetworkBehaviour
     public float Gap => TrainRearDistance - FogDistance.Value;
 
     /// <summary>Tren dursa sis kaç saniyede yetişir.</summary>
-    public float SecondsIfStopped => Mathf.Max(0f, Gap) / Mathf.Max(0.1f, Speed);
+    public float SecondsIfStopped => Mathf.Max(0f, Gap) / Mathf.Max(0.1f, Speed) + (LootHoldingNow ? LootLeft.Value : 0f);
+
+    // ---------------- YAĞMA SÜRESİ ----------------
+    /// <summary>Yağma noktasında sis bu kadar süre durur (her durakta bir kere).</summary>
+    public const float LootSeconds = 300f;
+    /// <summary>Kalan yağma süresi (sn). Sunum modunda "Yağmada bekle" açıksa akmaz.</summary>
+    public readonly NetworkVariable<float> LootLeft = new NetworkVariable<float>(0f);
+    int lootStationIdx = -1;
+    int lootWarn;
+    /// <summary>Şu an yağma noktasında duruluyor ve süre bitmedi (sis duruyor).</summary>
+    public bool LootHoldingNow => LootAssign.CurrentLootStation != null && LootLeft.Value > 0f;
+    public static bool LootTimeFrozen => DevMode.Has(DevMode.LootHold);
+
+    /// <summary>Sunucu: yağma süresi. true dönerse sis bu karede ilerlemez.</summary>
+    bool LootTick(float dt)
+    {
+        var st = LootAssign.CurrentLootStation;
+        if (st == null) return false;
+        if (st.index != lootStationIdx)
+        {
+            lootStationIdx = st.index;
+            LootLeft.Value = LootSeconds;
+            lootWarn = 0;
+        }
+        if (LootLeft.Value <= 0f) return false;
+        if (!LootTimeFrozen)
+        {
+            LootLeft.Value = Mathf.Max(0f, LootLeft.Value - dt);
+            float l = LootLeft.Value;
+            if (lootWarn < 1 && l <= 60f) { lootWarn = 1; RoleManager.Instance?.Announce("Yağma: 1 dakika kaldı! Sonra sis yeniden yürür — trene dönmeye başlayın."); }
+            if (lootWarn < 2 && l <= 0f) { lootWarn = 2; RoleManager.Instance?.Announce("YAĞMA SÜRESİ BİTTİ — sis yeniden geliyor! Herkes trene!"); }
+        }
+        return LootLeft.Value > 0f;
+    }
 
     /// <summary>Sis cephesinin sahnedeki z konumu (tren sabit olduğu için).</summary>
     /// <summary>Sis cephesinin dünya z'si (dünya z = ray mesafesi).</summary>
@@ -85,7 +118,7 @@ public class FogSystem : NetworkBehaviour
         // Görsel (herkes)
         if (wall != null) wall.transform.position = new Vector3(0f, 25f, WorldZ - 15f);
         float closeness = 1f - Mathf.Clamp01(Gap / 250f);
-        float density = Mathf.Lerp(clearDensity, thickDensity, closeness * closeness) * (1f + 0.8f * RandomEvents.StormBlend);   // fırtınada görüş düşer
+        float density = Mathf.Lerp(clearDensity, thickDensity, closeness * closeness) * (1f + 0.8f * RandomEvents.StormBlend) * WeatherSystem.DensityMul;   // yağmur / kar / pus   // fırtınada görüş düşer
         // fişek ışığı sisi dağıtır (yumuşak geçiş)
         flareClear = Mathf.MoveTowards(flareClear, FlareShot.FogClear, Time.deltaTime * 0.8f);
         RenderSettings.fogDensity = Mathf.Lerp(density, clearDensity * 0.45f, flareClear * 0.85f);
@@ -95,6 +128,8 @@ public class FogSystem : NetworkBehaviour
 
         // Güvenli bölgede sis durur (ve kimseye zarar vermez)
         if (TrainController.AtSafeZone || DevMode.Has(DevMode.FogFreeze)) return;
+        // Yağma noktasında 5 dakika sis durur
+        if (LootTick(dt)) return;
 
         float fog = FogDistance.Value + Speed * dt;
         // Sis trenin arkasından en fazla 30 m içeri girer
@@ -137,6 +172,14 @@ public class FogSystem : NetworkBehaviour
         FogDistance.Value = TrainRearDistance - startGap;
         lastBand = 0;
         caughtAnnounced = false;
+    }
+
+    /// <summary>Sis rengi değişti (sunum modu ışık seçimi): sis duvarını yeniden boya.</summary>
+    public void DevRecolor()
+    {
+        if (wall == null) return;
+        var r = wall.GetComponent<Renderer>();
+        if (r != null && r.sharedMaterial != null) r.sharedMaterial.SetColor("_EmissionColor", RenderSettings.fogColor * 1.15f);
     }
 
     static float Threshold(int band) => band == 1 ? 150f : band == 2 ? 80f : band == 3 ? 40f : 9999f;

@@ -74,13 +74,21 @@ public partial class GameUI : MonoBehaviour
         if (!playing && cookDish != Dish.Yok) CancelCook();
 
         if (esc && settingsOpen) { settingsOpen = false; esc = false; }
+        if (esc && howOpen) { howOpen = false; esc = false; }
+        if (esc && achOpen) { achOpen = false; esc = false; }
+        UpdateMenuExtras(inGame, inLobby, nm, rm);
+        UpdateAchievements(inGame, inGame && !inLobby && !ended, ended);
         HandleMapInput(playing, kb != null && kb.mKey.wasPressedThisFrame && !devOpen);
-        HandleDevInput(playing, kb);
+        HandleDevInput(playing, kb, esc);
+        if (HandlePhoto(playing, kb, esc)) esc = false;
+        UpdateTraitor(inLobby, playing, kb, ref esc);
+        UpdateTutorial(playing);
         if (!playing) paused = false;
         else if (esc)
         {
             if (cookDish != Dish.Yok) { CancelCook(); PlayerController.Local?.ShowNotice("Pişirme bırakıldı", 1.5f); }
             else if (devOpen) devOpen = false;
+            else if (lootBigOpen) lootBigOpen = false;
             else if (mapOpen) mapOpen = false;
             else if (upgradesOpen) upgradesOpen = false;
             else if (shopOpen) shopOpen = false;
@@ -89,6 +97,7 @@ public partial class GameUI : MonoBehaviour
         }
 
         menuPanel.SetActive(!inGame);
+        howPanel.SetActive(howOpen && !inGame);
         lobbyPanel.SetActive(inLobby);
         hudRoot.SetActive(playing);
         if (!playing) hudSince = -1f;
@@ -100,11 +109,19 @@ public partial class GameUI : MonoBehaviour
         devPanel.SetActive(playing && devOpen && !paused);
         settingsPanel.SetActive(settingsOpen && (!inGame || (playing && paused)));
         if (!settingsPanel.activeSelf) settingsOpen = false;
-        dimmer.SetActive(inLobby || ended || (playing && (paused || upgradesOpen || shopOpen || mapOpen || devOpen)) || settingsOpen);
+        dimmer.SetActive(inLobby || ended || (playing && (paused || upgradesOpen || shopOpen || mapOpen || devOpen || lootBigOpen)) || settingsOpen);
 
         bool cooking = cookDish != Dish.Yok;
-        InputBlocked = !playing || paused || upgradesOpen || shopOpen || settingsOpen || mapPanel.activeSelf || devPanel.activeSelf || cooking;
+        InputBlocked = !playing || paused || upgradesOpen || shopOpen || settingsOpen || mapPanel.activeSelf || devPanel.activeSelf || cooking || lootBig.activeSelf || VoteUiBlocking;
         bool cursorFree = InputBlocked && !(cooking && !paused && !upgradesOpen && !shopOpen && !settingsOpen && !mapPanel.activeSelf && !devPanel.activeSelf && playing);
+        // serbest kamera: oyuncu durur, fare kamerayı çevirir (menü açık değilse)
+        bool menusOpen = paused || upgradesOpen || shopOpen || settingsOpen || mapPanel.activeSelf || devPanel.activeSelf || VoteUiBlocking;
+        if (lootBig.activeSelf && !(paused || upgradesOpen || shopOpen || settingsOpen || devPanel.activeSelf)) cursorFree = false;   // büyük harita: fare kilitli kalsın
+        if (DevFreeCam.Active && playing)
+        {
+            InputBlocked = true;
+            if (!menusOpen) cursorFree = false;
+        }
         Cursor.lockState = cursorFree ? CursorLockMode.None : CursorLockMode.Locked;
         Cursor.visible = cursorFree;
 
@@ -124,14 +141,19 @@ public partial class GameUI : MonoBehaviour
         else
         {
             UpdateHud(net);
+            UpdateLootMap(true);
+            UpdateWeatherChip();
             if (upgradesOpen) UpdateUpgrades();
             if (shopOpen) UpdateShop();
             if (!paused) UpdateCook(false);
             if (mapPanel.activeSelf) UpdateBigMap();
             if (devPanel.activeSelf) UpdateDev();
+            UpdateRadioSub();
             pauseInfo.text = net != null ? net.JoinInfo : "";
         }
         if (settingsOpen) UpdateSettings();
+        if (!playing) UpdateLootMap(false);
+        UpdateLoading(listening, inGame, playing);
     }
 
     // ---------------- Menü ----------------
@@ -152,15 +174,63 @@ public partial class GameUI : MonoBehaviour
     }
 
     /// <summary>Menüde arka plandaki kamera trenin etrafında ağır ağır döner.</summary>
+    // Canlı menü: tren yol alırken 3 sinematik çekim arasında kesmeyle geçilir (yandan dönen, raydan gelen tren, yüksek takip)
+    float menuShotT = -1f;
+    int menuShot = -1, menuLoopSeen = -1;
+    Vector3 menuFixedPos;
+
     void DriftMenuCamera()
     {
         if (menuCam == null || !menuCam.gameObject.activeInHierarchy) return;
-        menuAngle += Time.unscaledDeltaTime * 2.2f;
-        float a = (menuAngle + 35f) * Mathf.Deg2Rad;
-        Vector3 focus = TrainBody.ToWorld(new Vector3(0f, 2.2f, 6f));
-        Vector3 pos = focus + new Vector3(Mathf.Sin(a) * 17f, 3.2f + Mathf.Sin(menuAngle * 0.05f) * 0.6f, Mathf.Cos(a) * 24f);
-        menuCam.position = Vector3.Lerp(menuCam.position, pos, 1f - Mathf.Exp(-2f * Time.unscaledDeltaTime));
-        menuCam.rotation = Quaternion.Slerp(menuCam.rotation, Quaternion.LookRotation(focus - menuCam.position), 1f - Mathf.Exp(-3f * Time.unscaledDeltaTime));
+        float dt = Time.unscaledDeltaTime;
+        menuAngle += dt * 2.2f;
+        var tb = TrainBody.Instance;
+        float front = tb != null ? tb.frontZ : 40f, rear = tb != null ? tb.rearZ : -43f;
+
+        bool cut = false;
+        menuShotT += dt;
+        if (menuShot < 0 || menuShotT > (menuShot == 1 ? 16f : 13f) || MenuDrive.LoopFrame != menuLoopSeen)
+        {
+            menuLoopSeen = MenuDrive.LoopFrame;
+            menuShot = (menuShot + 1) % 3;
+            menuShotT = 0f;
+            cut = true;
+            // raydan gelen tren: kamera trenin 70 m önünde, rayın yanında sabit durur
+            menuFixedPos = TrainBody.ToWorld(new Vector3(3.6f, 1.25f, front + 70f));
+        }
+
+        Vector3 pos, focus;
+        switch (MenuDrive.Running ? menuShot : 0)
+        {
+            case 1:   // tren üstüne doğru gelir ve yanından geçer
+                pos = menuFixedPos;
+                focus = TrainBody.ToWorld(new Vector3(0f, 2.4f, front - 6f));
+                if (focus.z < pos.z + 4f) focus = new Vector3(0f, 2.2f, pos.z - 25f);   // geçerken vagonlara bak
+                break;
+            case 2:   // yüksekten, arkadan takip: bütün tren ve önündeki yol
+                focus = TrainBody.ToWorld(new Vector3(0f, 1.5f, front + 25f));
+                pos = TrainBody.ToWorld(new Vector3(-24f + Mathf.Sin(menuAngle * 0.07f) * 4f, 17f, rear - 30f));
+                break;
+            default:  // yandan, yavaşça dönen
+            {
+                float a = (menuAngle + 35f) * Mathf.Deg2Rad;
+                focus = TrainBody.ToWorld(new Vector3(0f, 2.2f, 6f));
+                pos = focus + new Vector3(Mathf.Sin(a) * 17f, 3.2f + Mathf.Sin(menuAngle * 0.05f) * 0.6f, Mathf.Cos(a) * 24f);
+                break;
+            }
+        }
+
+        if (cut)
+        {
+            menuCam.position = pos;
+            menuCam.rotation = Quaternion.LookRotation(focus - pos);
+            return;
+        }
+        float follow = menuShot == 1 ? 1f : 1f - Mathf.Exp(-2.5f * dt);
+        // tren ilerliyor: kamera da aynı hızla gelsin (geride kalmasın), sonra yumuşakça hedefe
+        if (menuShot != 1) menuCam.position += new Vector3(0f, 0f, TrainBody.DeltaZ);
+        menuCam.position = Vector3.Lerp(menuCam.position, pos, follow);
+        menuCam.rotation = Quaternion.Slerp(menuCam.rotation, Quaternion.LookRotation(focus - menuCam.position), 1f - Mathf.Exp(-3f * dt));
     }
 
     // ---------------- Lobi ----------------
@@ -195,6 +265,16 @@ public partial class GameUI : MonoBehaviour
 
         bool host = nm.IsServer;
         startGameBtn.gameObject.SetActive(host);
+        if (diffBtns != null)
+        {
+            int diff = rm != null && rm.IsSpawned ? rm.Difficulty.Value : 1;
+            for (int i = 0; i < diffBtns.Length; i++)
+            {
+                diffBtns[i].Selected = i == diff;
+                diffBtns[i].Interactable = host || i == diff;
+            }
+            diffDesc.text = RoleManager.DiffDesc(diff) + (host ? "" : "  (kurucu seçer)");
+        }
         startGameBtn.Interactable = rm != null;
         waitText.gameObject.SetActive(!host);
     }
@@ -241,7 +321,10 @@ public partial class GameUI : MonoBehaviour
         endStatValue[1].text = $"{TrainController.CurrentDistance:0}<size=30><color={UiKit.MutedHex}> M</color></size>";
         var td = TrainDamage.Instance;
         endStatValue[2].text = td != null ? $"{td.AliveCount()}<size=30><color={UiKit.MutedHex}> / {TrainDamage.WagonCount}</color></size>" : "-";
+        UpdateEndStats();
         string ms = SecretMission.EndSummary(out bool mgood);
+        string ts = RoleManager.TraitorSummary(out bool tgood);
+        if (ts != "") { ms = string.IsNullOrEmpty(ms) ? ts : ms + "\n" + ts; mgood = mgood && tgood; }
         endMission.text = ms;
         endMission.color = mgood ? UiKit.Good : UiKit.Accent;
         restartBtn.gameObject.SetActive(nm.IsServer);
@@ -273,6 +356,7 @@ public partial class GameUI : MonoBehaviour
         if (musValue != null) musValue.text = $"%{GameAudio.MusicVolume * 100f:0}";
         sensValue.text = $"{GameSettings.Sensitivity * 10f:0.0}";
         fovValue.text = $"{GameSettings.Fov:0}°";
+        if (radioBtn != null) { radioBtn.Text = GameSettings.RadioOn ? "Telsiz anonsları: AÇIK" : "Telsiz anonsları: KAPALI"; radioBtn.Selected = GameSettings.RadioOn; }
         int q = QualitySettings.GetQualityLevel();
         int n = QualitySettings.names.Length;
         for (int i = 0; i < qualityBtns.Length; i++)

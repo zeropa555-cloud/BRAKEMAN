@@ -56,7 +56,7 @@ public class Boiler : NetworkBehaviour
         int notch = tc != null ? tc.Notch.Value : 0;
 
         float fuel = Fuel.Value;
-        fuel = Mathf.Max(0f, fuel - (0.4f + 0.9f * notch) * Supplies.CoalBurnMultiplier * dt);
+        fuel = Mathf.Max(0f, fuel - (0.4f + 0.9f * notch) * Supplies.CoalBurnMultiplier * WeatherSystem.CoalMul * dt);   // karda çok yakar
         Fuel.Value = fuel;
 
         float p = Pressure.Value;
@@ -105,6 +105,7 @@ public class Boiler : NetworkBehaviour
     {
         if (!IsServer || !CanShovel) return false;
         Fuel.Value = Mathf.Min(MaxFuel, Fuel.Value + ShovelAmount);
+        RunStats.Add(PlayerRole.Atesci, RunStats.Stat.Coal);
         return true;
     }
 

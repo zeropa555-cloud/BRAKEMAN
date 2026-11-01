@@ -130,8 +130,8 @@ public class Supplies : NetworkBehaviour
         {
             announcedStation = lootSt;
             var fog = FogSystem.Instance;
-            string t = fog != null ? $" Sis ~{fog.SecondsIfStopped:0} sn içinde gelir." : "";
-            RoleManager.Instance?.Announce($"YAĞMA NOKTASI: {lootSt.stationName}! Haritadan [M] bölge seçin — biri treni korusun!{t}");
+            string t = FogSystem.LootTimeFrozen ? " Yağma süresi durduruldu (sunum)." : $" {FogSystem.LootSeconds / 60f:0} dakikanız var, bu sürede sis durur.";
+            RoleManager.Instance?.Announce($"YAĞMA NOKTASI: {lootSt.stationName}!{LootSites.Note(lootSt)} Sağ altta harita, [M] büyüt — evler içeride, dağılın; biri treni korusun!{t}");
         }
 
         if (td != null && BonusActive(WagonType.Tamirci))
@@ -235,6 +235,7 @@ public class Supplies : NetworkBehaviour
         ulong id = rpcParams.Receive.SenderClientId;
         var pc = PlayerController.FindByClient(id);
         if (pc == null || (pc.transform.position - cratePos).sqrMagnitude > 16f) return;
+        if (!IsLooted(crateId)) RunStats.Add(RunStats.RoleOf(id), RunStats.Stat.Loot);
         Loot(crateId, (LootKind)kind, LootAssign.PlayerName(pc).Replace(" (sen)", ""));
     }
 
