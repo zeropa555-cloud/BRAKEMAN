@@ -1,3 +1,9 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · TrainFx.cs
+// Mekanik: Tren efektleri: vagon koparken kıvılcım ve parlama, fırlayan parçalar, ekran sarsıntısı.
+// Neden:   Vagon kaybını dramatik bir an yapmak için; her bilgisayarda yerel.
+// ============================================================================
+
 using UnityEngine;
 using UnityEngine.Rendering;
 

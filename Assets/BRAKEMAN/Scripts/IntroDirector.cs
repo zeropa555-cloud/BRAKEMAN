@@ -1,3 +1,10 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · IntroDirector.cs
+// Mekanik: Açılış sahnesi: 'Son Durak' telsizi, madenlerden yükselen sis, peronda bekleyenler,
+//          depodaki tren; tuşla geçilir.
+// Neden:   Oyunun hikâyesini ve amacını menüden önce sinematik olarak vermek için.
+// ============================================================================
+
 using System.Collections;
 using UnityEngine;
 using UnityEngine.InputSystem;

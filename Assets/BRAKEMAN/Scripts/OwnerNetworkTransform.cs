@@ -1,3 +1,9 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · OwnerNetworkTransform.cs
+// Mekanik: Oyuncu kendi pozisyonunu kendisi gönderir.
+// Neden:   FPS'de gecikmesiz hareket için.
+// ============================================================================
+
 using Unity.Netcode.Components;
 using UnityEngine;
 

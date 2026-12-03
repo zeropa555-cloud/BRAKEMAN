@@ -1,3 +1,10 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · UiKit.cs
+// Mekanik: BRAKEMAN arayüz kiti: tema renkleri, yazı tipleri (Bebas Neue + Barlow Condensed),
+//          9-dilimli sprite'lar ve kurma yardımcıları.
+// Neden:   Tüm arayüzün tutarlı görünmesi ve kodla hızlı kurulması için.
+// ============================================================================
+
 using System.Collections.Generic;
 using System.Globalization;
 using UnityEngine;

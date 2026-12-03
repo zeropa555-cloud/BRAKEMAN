@@ -1,3 +1,10 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · GameUI.Photo.cs
+// Mekanik: Fotoğraf modu [P]: oyun durmaz, kamera oyuncunun etrafında uçar, arayüz gizlenir,
+//          filtreler.
+// Neden:   Çok oyunculu oyunda bile paylaşılabilir anlar yakalamak için.
+// ============================================================================
+
 using System.Collections;
 using UnityEngine;
 using UnityEngine.InputSystem;

@@ -1,3 +1,10 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · LootSites.cs
+// Mekanik: Yağma noktası tipleri: her seferde asıl yerleşim ya da Yanan Köy, Askerî Tren Enkazı,
+//          Sahra Hastanesi rastgele seçilir.
+// Neden:   Her seferin farklı hissettirmesi için.
+// ============================================================================
+
 using UnityEngine;
 
 /// <summary>

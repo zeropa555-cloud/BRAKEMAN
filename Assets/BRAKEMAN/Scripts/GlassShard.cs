@@ -1,3 +1,9 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · GlassShard.cs
+// Mekanik: Uçuşan cam kırığı: düşer, döner, kaybolur (trenin ekseninde).
+// Neden:   Fizik motoru kullanmadan hareket eden trende doğru davranan efekt için.
+// ============================================================================
+
 using UnityEngine;
 
 /// <summary>Uçuşan cam kırığı: düşer, döner, kaybolur (trenin ekseninde hareket eder).</summary>

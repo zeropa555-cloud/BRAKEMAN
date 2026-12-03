@@ -1,3 +1,9 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · Roles.cs
+// Mekanik: Rol ve oyun aşaması tanımları; rol isimleri, açıklamaları ve ipuçları.
+// Neden:   Rol bilgisini tek yerde tutmak için.
+// ============================================================================
+
 public enum PlayerRole : byte
 {
     None,

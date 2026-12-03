@@ -1,3 +1,9 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · TrainLever.cs
+// Mekanik: Gaz kolu (Makinist): [E] kademe artır, [Q] azalt (0 = fren).
+// Neden:   Makinistin hızı kontrol ettiği fiziksel nokta.
+// ============================================================================
+
 using UnityEngine;
 
 /// <summary>Lokomotif kabinindeki gaz kolu (Makinist). [E] kademe artır, [Q] azalt (0 = fren).</summary>

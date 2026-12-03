@@ -1,3 +1,9 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · GameUI.EndStats.cs
+// Mekanik: Oyun sonu 'Takım karnesi': rol başına katkılar, takım toplamları ve 'Seferin yıldızı'.
+// Neden:   Herkesin katkısını görünür yapmak ve tekrar oynatmak için.
+// ============================================================================
+
 using UnityEngine;
 using UnityEngine.UI;
 using static UiKit;

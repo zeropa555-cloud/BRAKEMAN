@@ -1,3 +1,9 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · FlareShot.cs
+// Mekanik: İşaret fişeği: kırmızı fişek yükselir, patlar, paraşütle süzülerek etrafı aydınlatır.
+// Neden:   Karanlıkta yaratıkları görmek ve takıma işaret vermek için.
+// ============================================================================
+
 using UnityEngine;
 
 /// <summary>

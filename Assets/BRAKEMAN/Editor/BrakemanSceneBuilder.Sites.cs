@@ -1,3 +1,10 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · BrakemanSceneBuilder.Sites.cs
+// Mekanik: Editör aracı: yeni yağma noktası tiplerini (Yanan Köy, Askerî Tren Enkazı, Sahra
+//          Hastanesi) kurar.
+// Neden:   Her seferde rastgele seçilecek yerleşimleri hazırlamak için.
+// ============================================================================
+
 using System.Collections.Generic;
 using UnityEditor;
 using UnityEngine;

@@ -1,3 +1,10 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · BrakemanSceneBuilder.Intro.cs
+// Mekanik: Editör aracı: açılış sahnesi setini (telsiz odası, siste kasaba, peron, depo) haritanın
+//          uzağına kurar.
+// Neden:   Intro'yu oyun sahnesiyle aynı dosyada ama ayrı bir yerde tutmak için.
+// ============================================================================
+
 using System.Collections.Generic;
 using UnityEditor;
 using UnityEngine;

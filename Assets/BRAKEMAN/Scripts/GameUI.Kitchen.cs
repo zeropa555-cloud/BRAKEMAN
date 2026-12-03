@@ -1,3 +1,10 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · GameUI.Kitchen.cs
+// Mekanik: Yemekli vagon arayüzü: para, sipariş kartı, pişirme mini oyunları (çay, sandviç...) ve
+//          tüccar.
+// Neden:   Aşçı rolünü cafe oyunları gibi eğlenceli mini oyunlarla oynatmak için.
+// ============================================================================
+
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;

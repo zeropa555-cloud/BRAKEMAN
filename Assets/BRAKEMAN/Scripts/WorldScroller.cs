@@ -1,3 +1,10 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · WorldScroller.cs
+// Mekanik: Ray parçalarını trenin etrafında döngüsel olarak öne taşır; istasyonlar kendi
+//          mesafesinde durur.
+// Neden:   Sonsuz gibi görünen bir yolu az sayıda objeyle çizmek için.
+// ============================================================================
+
 using UnityEngine;
 
 /// <summary>

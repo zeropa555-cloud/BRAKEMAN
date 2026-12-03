@@ -1,3 +1,9 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · Station.cs
+// Mekanik: İstasyon: yağma noktası (sandıklar var, sis yaklaşmaya devam eder) ya da güvenli durak.
+// Neden:   Durma kararını riskli yapmak: ne kadar kalırsan o kadar ganimet, o kadar sis.
+// ============================================================================
+
 using UnityEngine;
 
 /// <summary>

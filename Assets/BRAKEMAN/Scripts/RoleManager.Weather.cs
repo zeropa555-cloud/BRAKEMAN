@@ -1,3 +1,9 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · RoleManager.Weather.cs
+// Mekanik: Hava durumu tohumu ve sunumda elle seçilen hava.
+// Neden:   Hava herkeste aynı olsun ve sunumda istenen hava gösterilebilsin diye.
+// ============================================================================
+
 using Unity.Netcode;
 using UnityEngine;
 

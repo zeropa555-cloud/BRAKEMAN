@@ -1,3 +1,10 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · LootMapCamera.cs
+// Mekanik: Yağma haritası kamerası: yerleşimi tepeden birkaç saniyede bir küçük pikselli dokuya
+//          çeker.
+// Neden:   Canlı mini haritayı ucuza üretmek için (Minecraft haritası gibi).
+// ============================================================================
+
 using UnityEngine;
 using UnityEngine.Rendering;
 

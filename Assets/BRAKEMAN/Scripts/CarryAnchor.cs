@@ -1,3 +1,9 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · CarryAnchor.cs
+// Mekanik: Taşınan kömür kovası karakterin iki elinin arasında durur ve animasyonla oynar.
+// Neden:   Eskiden göğsün önünde havada asılı kutu gibi duruyordu; daha inandırıcı görünmesi için.
+// ============================================================================
+
 using UnityEngine;
 
 /// <summary>

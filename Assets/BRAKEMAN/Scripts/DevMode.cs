@@ -1,3 +1,10 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · DevMode.cs
+// Mekanik: Sunum modu (F9, sadece kurucu): treni durağa ışınla, kaynaklar, ölümsüzlük, gizli
+//          görevleri adım adım göster.
+// Neden:   Hocaya ve jüriye tüm içeriği kısa sürede gösterebilmek için.
+// ============================================================================
+
 using System.Collections.Generic;
 using Unity.Netcode;
 using UnityEngine;

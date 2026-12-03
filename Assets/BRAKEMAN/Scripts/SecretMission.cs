@@ -1,3 +1,10 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · SecretMission.cs
+// Mekanik: Gizli görev: sefer başında rastgele bir oyuncuya (ör. Kaçakçı, VIP) gizli bir iş düşer;
+//          sefer sonunda açıklanır. Sabotaj yok.
+// Neden:   Takım içinde küçük gizli hedeflerle konuşma ve şüphe yaratmak için.
+// ============================================================================
+
 using System.Collections.Generic;
 using Unity.Netcode;
 using UnityEngine;

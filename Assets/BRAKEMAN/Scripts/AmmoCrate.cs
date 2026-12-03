@@ -1,3 +1,9 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · AmmoCrate.cs
+// Mekanik: Mermi sandığı (Nişancı): [E] yedek mermi al.
+// Neden:   Nişancının mermisini yönetmesi gereken bir kaynak döngüsü.
+// ============================================================================
+
 using UnityEngine;
 
 /// <summary>Mermi sandığı (Nişancı) — 4. vagonun çatısında. [E] yedek mermi al.</summary>

@@ -1,3 +1,9 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · VipTarget.cs
+// Mekanik: VIP yolcu: görev sahibi istediğini [E] ile verir.
+// Neden:   VIP görevinin hedefini belirlemek için.
+// ============================================================================
+
 using UnityEngine;
 
 /// <summary>

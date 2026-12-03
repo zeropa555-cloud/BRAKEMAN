@@ -1,3 +1,9 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · Achievements.cs
+// Mekanik: Başarımlar: sefer sonunda kendi rolüne göre değerlendirilir, bildirim olarak çıkar.
+// Neden:   Her rolü iyi oynamayı ödüllendirmek için.
+// ============================================================================
+
 using System.Collections.Generic;
 using UnityEngine;
 

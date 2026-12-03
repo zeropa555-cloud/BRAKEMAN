@@ -1,3 +1,9 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · OrderTarget.cs
+// Mekanik: Sipariş vermiş yolcu: elinde istediği yemek varsa [E] ile ver.
+// Neden:   Servisin takımın herhangi biri tarafından yapılabilmesi için.
+// ============================================================================
+
 using UnityEngine;
 
 /// <summary>Sipariş vermiş yolcu: elinde istediği yemek varsa [E] ile ver. Kitchen ekler / kaldırır.</summary>

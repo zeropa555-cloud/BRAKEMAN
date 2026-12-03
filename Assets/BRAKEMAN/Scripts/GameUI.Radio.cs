@@ -1,3 +1,9 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · GameUI.Radio.cs
+// Mekanik: Telsiz göstergesi: konuşurken kırmızı ışık yanar.
+// Neden:   Telsiz anonslarının kimden geldiğini görsel olarak belli etmek için.
+// ============================================================================
+
 using UnityEngine;
 using UnityEngine.UI;
 using static UiKit;

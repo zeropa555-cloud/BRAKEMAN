@@ -1,3 +1,9 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · MenuDrive.cs
+// Mekanik: Canlı menü arka planı: menüdeyken tren gerçekten yol alır.
+// Neden:   Menüde oyunun hissini doğrudan göstermek için.
+// ============================================================================
+
 using Unity.Netcode;
 using UnityEngine;
 

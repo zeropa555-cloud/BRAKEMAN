@@ -1,3 +1,9 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · Interactable.cs
+// Mekanik: Etkileşilebilir nesnelerin temel sınıfı: yakınlık alanı ve bakış açısı toleransı.
+// Neden:   Tüm [E] etkileşimlerini aynı kurallarla çalıştırmak; büyük nesnelere kolay erişim.
+// ============================================================================
+
 using UnityEngine;
 
 /// <summary>E tuşuyla etkileşime girilebilen her şeyin temeli.</summary>

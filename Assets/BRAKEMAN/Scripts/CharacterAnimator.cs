@@ -1,3 +1,10 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · CharacterAnimator.cs
+// Mekanik: Oyuncu / bot görünümü ve animasyonu: her rolün kendi karakter modeli var (Makinist işçi,
+//          Ateşçi kel adam, Makasçı işçi kadın, Nişancı asker).
+// Neden:   Rolleri uzaktan tanınabilir yapmak için.
+// ============================================================================
+
 using UnityEngine;
 
 /// <summary>

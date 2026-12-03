@@ -1,3 +1,11 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · BrakemanSceneBuilder.cs
+// Mekanik: Editör aracı (BRAKEMAN > Sahneyi Kur): malzemeleri, prefabları (Player, TrainNet, Train,
+//          Station), ağ ayarlarını ve oyun sahnesini kodla kurar.
+// Neden:   Takımda herkes aynı sahneyle çalışsın; var olan prefablara dokunmaz, elle yapılan
+//          ayarlar korunur.
+// ============================================================================
+
 using System.Collections.Generic;
 using Unity.Netcode;
 using Unity.Netcode.Transports.UTP;

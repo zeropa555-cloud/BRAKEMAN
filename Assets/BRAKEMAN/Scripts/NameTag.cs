@@ -1,3 +1,9 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · NameTag.cs
+// Mekanik: Oyuncuların kafasındaki ad etiketi (takma ad + rol).
+// Neden:   Kim hangi rolde, bir bakışta görmek için.
+// ============================================================================
+
 using UnityEngine;
 
 /// <summary>

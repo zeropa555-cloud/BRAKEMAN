@@ -1,3 +1,9 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · CoalBin.cs
+// Mekanik: Lokomotif kabinindeki kömür kutusu (Ateşçi): [E] kürekle kömür al.
+// Neden:   Ateşçinin temel döngüsü: kömür al → ocağa at → basıncı koru.
+// ============================================================================
+
 using UnityEngine;
 
 /// <summary>Lokomotif kabinindeki kömür kutusu (Ateşçi). [E] kürekle kömür al.</summary>

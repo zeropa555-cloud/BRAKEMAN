@@ -1,3 +1,9 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · GameUI.Weather.cs
+// Mekanik: Hava durumu çipi: 'YAĞMUR · raylar kaygan, fren zayıf'.
+// Neden:   Havanın oynanışa etkisini oyuncuya açıkça söylemek için.
+// ============================================================================
+
 using UnityEngine;
 using UnityEngine.UI;
 using static UiKit;

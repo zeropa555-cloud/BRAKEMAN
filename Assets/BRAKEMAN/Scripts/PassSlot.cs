@@ -1,3 +1,9 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · PassSlot.cs
+// Mekanik: Servis tezgahındaki tabak yeri: [E] tabağı al / bırak.
+// Neden:   Aşçı ile servis yapan arasındaki aktarım noktası.
+// ============================================================================
+
 using UnityEngine;
 
 /// <summary>Servis tezgahındaki tabak yeri: [E] tabağı al / elindekini bırak. Kitchen kurar.</summary>

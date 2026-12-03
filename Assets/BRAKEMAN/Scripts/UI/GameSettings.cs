@@ -1,3 +1,9 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · GameSettings.cs
+// Mekanik: Oyuncu ayarları: ses, fare hassasiyeti, görüş açısı, kalite, tam ekran (PlayerPrefs).
+// Neden:   Farklı bilgisayarlarda rahat oynanabilmesi için.
+// ============================================================================
+
 using UnityEngine;
 
 /// <summary>Oyuncu ayarları (PlayerPrefs'te saklanır): ses, fare hassasiyeti, görüş açısı, kalite, tam ekran.</summary>

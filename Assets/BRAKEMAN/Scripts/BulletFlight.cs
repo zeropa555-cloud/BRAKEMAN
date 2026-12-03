@@ -1,3 +1,9 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · BulletFlight.cs
+// Mekanik: Atış görseli: kurşun namludan hedefe ışık iziyle uçar.
+// Neden:   Hasar sunucuda anında; bu sadece oyuncuya atışı göstermek için.
+// ============================================================================
+
 using UnityEngine;
 
 /// <summary>

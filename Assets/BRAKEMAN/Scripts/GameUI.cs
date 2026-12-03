@@ -1,3 +1,11 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · GameUI.cs
+// Mekanik: Bütün arayüz kodla kurulur: ana menü, ayarlar, rol seçme lobisi, HUD, duraklatma,
+//          atölye, oyun sonu.
+// Neden:   Takımda sahne çakışması olmadan arayüzü kodda tutmak için; bu dosya her karede ekranları
+//          günceller.
+// ============================================================================
+
 using System.Collections.Generic;
 using Unity.Netcode;
 using UnityEngine;

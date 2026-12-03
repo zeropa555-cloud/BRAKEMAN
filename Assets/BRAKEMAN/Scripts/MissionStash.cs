@@ -1,3 +1,10 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · MissionStash.cs
+// Mekanik: Kaçakçının gizli bölmesi: herkes görür ama sadece görev sahibi kullanabilir; biri
+//          bakıyorsa saklanamaz.
+// Neden:   Gizli görevi riskli bir sosyal ana dönüştürmek için.
+// ============================================================================
+
 using UnityEngine;
 
 /// <summary>

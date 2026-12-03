@@ -1,3 +1,9 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · GameUI.Traitor.cs
+// Mekanik: Hain modu arayüzü: lobide aç/kapa, hainin gizli sabotaj kartı [J], oylama paneli [K].
+// Neden:   Hain modunu oyuncuya anlaşılır göstermek için.
+// ============================================================================
+
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;

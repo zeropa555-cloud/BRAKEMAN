@@ -1,3 +1,9 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · MeleeVisualTP.cs
+// Mekanik: Üçüncü şahıs görünümde eldeki alet ve tüfeğe takılı süngü.
+// Neden:   Diğer oyuncuların ne taşıdığını görmek için.
+// ============================================================================
+
 using UnityEngine;
 
 /// <summary>

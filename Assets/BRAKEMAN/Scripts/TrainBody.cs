@@ -1,3 +1,11 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · TrainBody.cs
+// Mekanik: Trenin görünen gövdesi: tren gerçekten ilerler (z = kat edilen mesafe), dünya sabit;
+//          trendeki herkes her kare trenle taşınır.
+// Neden:   Hareket eden platformda FPS yürüyüşünü ve ağ senkronunu kararlı tutmak için seçilen
+//          yöntem.
+// ============================================================================
+
 using UnityEngine;
 
 /// <summary>

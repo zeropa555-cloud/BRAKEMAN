@@ -1,3 +1,9 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · UpgradeBench.cs
+// Mekanik: İstasyon atölye tezgahı: [E] geliştirme menüsünü açar.
+// Neden:   Geliştirmeleri durma kararına bağlamak için.
+// ============================================================================
+
 using UnityEngine;
 
 /// <summary>İstasyondaki atölye tezgahı. [E] geliştirme menüsünü açar (tren istasyondayken).</summary>

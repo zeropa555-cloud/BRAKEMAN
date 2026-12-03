@@ -1,3 +1,11 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · PlayerController.cs
+// Mekanik: FPS oyuncu: trenin üstünde/içinde normal yürür; trenden düşerse dünya ile birlikte
+//          geride kalır.
+// Neden:   Hareket eden trende FPS kontrolünü doğal hissettirmek; düşmenin gerçek bir bedeli olsun
+//          diye.
+// ============================================================================
+
 using System;
 using System.Collections.Generic;
 using Unity.Netcode;

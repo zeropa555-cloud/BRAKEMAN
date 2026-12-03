@@ -1,3 +1,9 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · Armory.cs
+// Mekanik: Nişancının tüfeği: şarjör, yedek mermi, ateş ve doldurma; atış sunucuda hesaplanır.
+// Neden:   Hile ve senkron hatasını önlemek için hasar sunucuda; oyuncuya anında tepki yerelde.
+// ============================================================================
+
 using System.Collections.Generic;
 using Unity.Netcode;
 using UnityEngine;

@@ -1,3 +1,9 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · RandomEvents.cs
+// Mekanik: Rastgele olaylar: fırtına, buhar kaçağı, vagon yangını gibi; her sefer farklı.
+// Neden:   Rollerin rutinini bozup acil durumlarda takımı yeniden organize olmaya zorlamak için.
+// ============================================================================
+
 using Unity.Netcode;
 using UnityEngine;
 using UnityEngine.Rendering;

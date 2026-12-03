@@ -1,3 +1,9 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · HornCord.cs
+// Mekanik: Korna ipi (Makinist): herkese 'tren kalkıyor' uyarısı gider.
+// Neden:   İstasyonda dağılan takıma trene dönme zamanını bildirmek için.
+// ============================================================================
+
 using UnityEngine;
 
 /// <summary>Korna ipi (Makinist). Herkese "tren kalkıyor" uyarısı gider.</summary>

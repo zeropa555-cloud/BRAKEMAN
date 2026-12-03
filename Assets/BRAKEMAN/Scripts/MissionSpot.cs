@@ -1,3 +1,9 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · MissionSpot.cs
+// Mekanik: Gizli görev saklanma yerleri (vagon köşeleri, kapı yanları).
+// Neden:   Görevleri sahnede belirli noktalara bağlamak; yerleri prefabda ayarlanır.
+// ============================================================================
+
 using System.Collections.Generic;
 using UnityEngine;
 

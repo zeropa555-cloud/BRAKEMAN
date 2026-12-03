@@ -1,3 +1,10 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · BrakemanSceneBuilder.Town.cs
+// Mekanik: Editör aracı: yağma yerleşimlerini (Hurda Köyü, Maden Kasabası, Eski Garnizon) Blender
+//          modelleriyle kurar.
+// Neden:   Yerleşim tasarımını tekrar kurulabilir yapmak için.
+// ============================================================================
+
 using System.Collections.Generic;
 using UnityEditor;
 using UnityEngine;

@@ -1,3 +1,9 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · MeleeWeapons.cs
+// Mekanik: Yakın dövüş: yorgunken vuruş zayıflar (dayanıklılık bedeli).
+// Neden:   Yakın dövüşü sınırsız spam yerine zamanlama gerektiren bir seçenek yapmak için.
+// ============================================================================
+
 using UnityEngine;
 
 /// <summary>Yakın dövüş silahları: her rolün işine uygun bir aleti var, yumruk yedekte.</summary>

@@ -1,3 +1,10 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · GameUI.Tutorial.cs
+// Mekanik: İlk giriş öğreticisi: bir rolü ilk kez oynayan oyuncuya adım adım ipucu kartı; yapınca
+//          geçer.
+// Neden:   Her rolün farklı kontrollerini oyun içinde öğretmek için.
+// ============================================================================
+
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;

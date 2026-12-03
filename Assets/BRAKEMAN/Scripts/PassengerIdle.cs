@@ -1,3 +1,9 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · PassengerIdle.cs
+// Mekanik: Oturan yolcuların küçük hareketleri: nefes, sallanma, yakındaki oyuncuya bakma.
+// Neden:   Animasyon klibi olmadan yolcuları canlı göstermek için.
+// ============================================================================
+
 using UnityEngine;
 
 /// <summary>

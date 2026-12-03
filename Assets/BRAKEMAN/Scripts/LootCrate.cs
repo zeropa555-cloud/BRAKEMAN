@@ -1,3 +1,9 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · LootCrate.cs
+// Mekanik: Ganimet sandığı: [E] basılı tut (1.2 sn); bölge türüne göre içerik.
+// Neden:   Yağmayı kısa ama riskli bir etkileşim yapmak için.
+// ============================================================================
+
 using System.Collections.Generic;
 using UnityEngine;
 

@@ -1,3 +1,9 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · GameUI.Menu.cs
+// Mekanik: Ana menü ekleri: Hızlı sunum, Nasıl oynanır (amaç + 5 rol), İntroyu izle.
+// Neden:   Yeni oyuncuya ve sunuma hızlı giriş için.
+// ============================================================================
+
 using Unity.Netcode;
 using UnityEngine;
 using UnityEngine.UI;

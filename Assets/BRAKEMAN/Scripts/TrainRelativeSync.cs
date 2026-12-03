@@ -1,3 +1,10 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · TrainRelativeSync.cs
+// Mekanik: NetworkTransform yerine konumu trenin ekseninde gönderir; alıcı kendi tren konumunu
+//          ekler.
+// Neden:   Tren hareket ederken diğer bilgisayarlarda oyuncular geride kalıp titriyordu.
+// ============================================================================
+
 using Unity.Netcode;
 using UnityEngine;
 

@@ -1,3 +1,9 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · WagonGlass.cs
+// Mekanik: Vagonun camlarını canına göre kırar, tamirde geri takar; herkeste aynı sonuç.
+// Neden:   Hasarı ağdan ekstra veri göndermeden görselleştirmek için.
+// ============================================================================
+
 using UnityEngine;
 
 /// <summary>

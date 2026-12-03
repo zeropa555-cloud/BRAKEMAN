@@ -1,3 +1,9 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · ShopStall.cs
+// Mekanik: İstasyon tüccar tezgahı: [E] dükkanı açar (tren dururken).
+// Neden:   Alışverişi istasyondaki durma süresine bağlamak için.
+// ============================================================================
+
 using UnityEngine;
 
 /// <summary>İstasyondaki tüccar tezgahı. [E] dükkanı açar (tren istasyonda dururken). Para takımın ortak kasası.</summary>

@@ -1,3 +1,9 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · EventDirector.cs
+// Mekanik: Yol olayları: rastgele (ama herkeste aynı) mesafelere enkaz ve tünel yerleştirir.
+// Neden:   Yolculuğu tekdüze olmaktan çıkarmak; aynı tohumla herkeste aynı olay.
+// ============================================================================
+
 using System.Collections.Generic;
 using Unity.Netcode;
 using UnityEngine;

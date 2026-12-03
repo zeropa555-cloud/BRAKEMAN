@@ -1,3 +1,9 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · DebrisPile.cs
+// Mekanik: Rayda enkaz: herkes [E] basılı tutarak temizler, kalabalık daha hızlı.
+// Neden:   Treni durmaya zorlayan ve takımı birlikte çalıştıran bir olay.
+// ============================================================================
+
 using UnityEngine;
 
 /// <summary>Rayda enkaz. Herkes temizleyebilir: [E] basılı tut. Birden çok kişi daha hızlı temizler.</summary>

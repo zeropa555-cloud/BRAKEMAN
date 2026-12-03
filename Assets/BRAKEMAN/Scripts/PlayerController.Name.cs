@@ -1,3 +1,9 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · PlayerController.Name.cs
+// Mekanik: Oyuncu takma adı ve rengi: menüde girilir, ağdan herkese gider.
+// Neden:   Oyuncuları birbirinden ayırt edebilmek için.
+// ============================================================================
+
 using Unity.Collections;
 using Unity.Netcode;
 using UnityEngine;

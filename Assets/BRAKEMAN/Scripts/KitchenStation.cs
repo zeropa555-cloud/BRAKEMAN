@@ -1,3 +1,9 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · KitchenStation.cs
+// Mekanik: Mutfak tezgahları: Semaver (çay), Tahta (sandviç), Ocak (menemen / köfte), Erzak dolabı.
+// Neden:   Aşçının farklı mini oyunlarını fiziksel noktalara bağlamak için.
+// ============================================================================
+
 using UnityEngine;
 
 public enum KitchenStationType { Ocak, Tahta, Semaver, Erzak }

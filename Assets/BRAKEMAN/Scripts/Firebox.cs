@@ -1,3 +1,9 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · Firebox.cs
+// Mekanik: Ocak kapağı: kömür atılınca açılıp kapanır; kadranlar ateş ve basıncı gösterir.
+// Neden:   Ateşçinin işini görsel ve tatmin edici yapmak; durum herkeste ağdan senkron.
+// ============================================================================
+
 using UnityEngine;
 
 /// <summary>Kazanın ocağı (Ateşçi). [E] elindeki kömürü at. Ateş arttıkça ışık parlar.</summary>

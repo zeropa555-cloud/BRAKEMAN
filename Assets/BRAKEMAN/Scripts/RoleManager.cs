@@ -1,3 +1,10 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · RoleManager.cs
+// Mekanik: Lobi, rol sahipliği ve botlar: boş rollere bot gelir, oyuncu çıkarsa bot devralır,
+//          girerse botun rolünü alır.
+// Neden:   Oyun 4-5 rol gerektiriyor; az kişiyle de oynanabilsin diye.
+// ============================================================================
+
 using System.Collections.Generic;
 using Unity.Netcode;
 using UnityEngine;

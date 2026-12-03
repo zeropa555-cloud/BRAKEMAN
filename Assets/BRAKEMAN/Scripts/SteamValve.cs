@@ -1,3 +1,9 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · SteamValve.cs
+// Mekanik: Buhar tahliye valfi (Makinist): [E] basıncı düşürür.
+// Neden:   Aşırı basınca karşı Makinist'e bir müdahale yolu vermek için.
+// ============================================================================
+
 using UnityEngine;
 
 /// <summary>Buhar tahliye valfi (Makinist). [E] basıncı düşürür.</summary>

@@ -1,3 +1,10 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · RadioChatter.cs
+// Mekanik: Telsiz anonsları: introdaki telsizci yolculuk boyunca önemli anlarda konuşur
+//          (altyazılı).
+// Neden:   Hikâyeyi oyun sırasında da sürdürmek ve olayları duyurmak için.
+// ============================================================================
+
 using System.Collections.Generic;
 using UnityEngine;
 

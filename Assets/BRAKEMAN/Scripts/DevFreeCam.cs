@@ -1,3 +1,9 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · DevFreeCam.cs
+// Mekanik: Sunum modu serbest kamera (F10): karakter dışarıdan görünür, kamera uçar.
+// Neden:   Sunum ve trailer çekimleri için.
+// ============================================================================
+
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;

@@ -1,3 +1,9 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · GameUI.Achievements.cs
+// Mekanik: Başarım bildirimi ve başarımlar sayfası.
+// Neden:   Başarımları oyun sonu ekranında da görünür yapmak için.
+// ============================================================================
+
 using UnityEngine;
 using UnityEngine.UI;
 using static UiKit;

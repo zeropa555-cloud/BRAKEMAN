@@ -1,3 +1,10 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · TrainDamage.cs
+// Mekanik: Vagonların canı, hurda stoğu ve kopma: yıkılan vagonun yolcuları kaybolur, en arkadaki
+//          vagon kopar; hepsi yıkılırsa oyun biter.
+// Neden:   Takıma kaybedilecek somut bir şey (vagonlar ve yolcular) vermek için.
+// ============================================================================
+
 using Unity.Netcode;
 using UnityEngine;
 

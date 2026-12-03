@@ -1,3 +1,10 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · WeatherSystem.cs
+// Mekanik: Hava durumu: yol boyunca açık, yağmur, kar, pus bölümleri; herkeste aynı, önceden
+//          duyurulur.
+// Neden:   Yağmurda kaygan ray, pusta kısa görüş gibi rollere etki eden çeşitlilik için.
+// ============================================================================
+
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;

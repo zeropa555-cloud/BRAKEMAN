@@ -1,3 +1,9 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · WagonFire.cs
+// Mekanik: Olay: vagonda yangın büyür; [E] basılı tut, kumla söndür (herkes).
+// Neden:   Takımın rolünü bırakıp yardıma koşmasını gerektiren bir an.
+// ============================================================================
+
 using UnityEngine;
 
 /// <summary>

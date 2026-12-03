@@ -1,3 +1,9 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · LurkerSpot.cs
+// Mekanik: Yağma yerleşiminde pusu noktası: tren varınca şansa göre bir zombi bekler.
+// Neden:   Yağmaya risk eklemek için; yeri ve şansı prefabda ayarlanır.
+// ============================================================================
+
 using UnityEngine;
 
 /// <summary>

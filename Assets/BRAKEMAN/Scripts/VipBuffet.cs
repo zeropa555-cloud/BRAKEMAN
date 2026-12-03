@@ -1,3 +1,9 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · VipBuffet.cs
+// Mekanik: VIP büfesi: sadece VIP görevi olan oyuncu VIP'nin istediğini hazırlayabilir.
+// Neden:   Gizli görevi trenin rutinine bağlamak için.
+// ============================================================================
+
 using UnityEngine;
 
 /// <summary>

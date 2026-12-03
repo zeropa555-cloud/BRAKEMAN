@@ -1,3 +1,9 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · DiningCar.cs
+// Mekanik: Yemekli vagon: mutfak eşyalarının yerlerini tutar; yaratıklar buraya saldırmaz.
+// Neden:   Mutfağı güvenli bir 'iç' alan yapmak için.
+// ============================================================================
+
 using UnityEngine;
 
 /// <summary>

@@ -1,3 +1,10 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · Supplies.cs
+// Mekanik: İstasyon ganimeti, nadir parçalar, tren geliştirmeleri ve vagon bonusları (ör. Doktor
+//          vagonu).
+// Neden:   Uzun vadede takımın güçlenmesi ve her seferde farklı kararlar için.
+// ============================================================================
+
 using Unity.Netcode;
 using UnityEngine;
 

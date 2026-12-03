@@ -1,3 +1,10 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · LootZone.cs
+// Mekanik: Yağma yerleşimindeki bölge (Kömür Deposu, Hurdalık, Cephanelik...); haritada görünür,
+//          oyuncular kendini atar.
+// Neden:   Takımın yağmada iş bölümü yapabilmesi için.
+// ============================================================================
+
 using System.Collections.Generic;
 using UnityEngine;
 

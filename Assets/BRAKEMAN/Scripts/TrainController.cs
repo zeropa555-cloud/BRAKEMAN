@@ -1,3 +1,11 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · TrainController.cs
+// Mekanik: Trenin ağdaki beyni: hız ve kat edilen mesafe; gaz kademesi (0 = fren, 1-3) Makinist'te,
+//          gücü kazan basıncından gelir.
+// Neden:   Oyunun temeli 'tren durmamalı': tüm roller bu tek değeri (hız) ayakta tutmak için
+//          çalışıyor.
+// ============================================================================
+
 using Unity.Netcode;
 using UnityEngine;
 

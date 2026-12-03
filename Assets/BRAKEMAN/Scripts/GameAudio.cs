@@ -1,3 +1,10 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · GameAudio.cs
+// Mekanik: Oyun sesleri: hıza göre değişen 'çuf çuf' döngüsü, sis ve rüzgar ambiyansı, tek seferlik
+//          sesler.
+// Neden:   Trenin durumunu sesle de okunabilir yapmak için.
+// ============================================================================
+
 using System.Collections.Generic;
 using UnityEngine;
 

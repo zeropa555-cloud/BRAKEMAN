@@ -1,3 +1,10 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · RifleParts.cs
+// Mekanik: Tüfeğin takılabilir parçaları: Dürbün, Uzun Şarjör, Namlu Freni atölyede alınınca
+//          görünür.
+// Neden:   Geliştirmeleri silahın üstünde görünür kılmak için.
+// ============================================================================
+
 using UnityEngine;
 
 /// <summary>

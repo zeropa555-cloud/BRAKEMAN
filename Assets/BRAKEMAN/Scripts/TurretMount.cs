@@ -1,3 +1,9 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · TurretMount.cs
+// Mekanik: Vagon çatısındaki taret yeri: Makasçı [E] kurar, [Q] geliştirir; tamir edilebilir.
+// Neden:   Taretleri belirli noktalara bağlayıp level tasarımını kontrol etmek için.
+// ============================================================================
+
 using System.Collections.Generic;
 using UnityEngine;
 

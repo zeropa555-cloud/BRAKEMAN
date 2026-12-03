@@ -1,3 +1,9 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · DayCycle.cs
+// Mekanik: Gün döngüsü: sefer gece başlar, tren ilerledikçe şafak söker, Son Durak'ta gün doğar.
+// Neden:   İlerlemeyi gökyüzünden hissettirmek; umut temasını görselleştirmek için.
+// ============================================================================
+
 using UnityEngine;
 
 /// <summary>

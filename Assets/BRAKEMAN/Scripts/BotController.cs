@@ -1,3 +1,10 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · BotController.cs
+// Mekanik: Boş rolü dolduran bot: trende görev yerine yürür, durumu okuyup karar verir (ör.
+//          Makinist istasyonda tam platformda durur).
+// Neden:   Takım eksik olsa bile oyunun dengede kalması için.
+// ============================================================================
+
 using Unity.Netcode;
 using UnityEngine;
 

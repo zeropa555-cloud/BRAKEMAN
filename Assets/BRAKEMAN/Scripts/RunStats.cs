@@ -1,3 +1,10 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · RunStats.cs
+// Mekanik: Sefer istatistikleri: rol başına yaratık, kömür, sandık, yemek, servis, tamir, atış,
+//          korna.
+// Neden:   Sefer sonunda 'takım karnesi' ile herkesin katkısını görünür yapmak için.
+// ============================================================================
+
 using Unity.Netcode;
 using UnityEngine;
 

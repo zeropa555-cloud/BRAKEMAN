@@ -1,3 +1,9 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · CreatureAnimator.cs
+// Mekanik: Yaratık animasyonu: kurt koşar ve saldırır, zombi cama asılıp yumruk atar.
+// Neden:   Farklı yaratık tiplerini okunabilir yapmak için.
+// ============================================================================
+
 using UnityEngine;
 
 /// <summary>

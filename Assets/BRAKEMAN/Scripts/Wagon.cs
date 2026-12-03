@@ -1,3 +1,10 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · Wagon.cs
+// Mekanik: Yolcu vagonu görsel tarafı: yıkılınca ışıklar söner, yolcular kaybolur, koparsa geride
+//          kalır.
+// Neden:   Hasarın oyuncuya net görünmesi için; can TrainDamage'da tutulur.
+// ============================================================================
+
 using System.Collections.Generic;
 using UnityEngine;
 

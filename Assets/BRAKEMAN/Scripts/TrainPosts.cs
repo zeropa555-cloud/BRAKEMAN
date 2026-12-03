@@ -1,3 +1,9 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · TrainPosts.cs
+// Mekanik: Vagon çatısındaki önemli noktaların (mermi sandığı vb.) yerini bulur.
+// Neden:   Sahne kurucu ve oyun kodu aynı noktaları kullansın diye.
+// ============================================================================
+
 using UnityEngine;
 
 /// <summary>Her rolün trendeki görev noktası (bot doğma ve bekleme yeri).</summary>

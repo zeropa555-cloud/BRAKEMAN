@@ -1,3 +1,9 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · SiteFire.cs
+// Mekanik: Yanan köy / enkaz ateşi: alev, duman, titreyen ışık; uzaktan söner.
+// Neden:   Atmosfer için; performans nedeniyle mesafeye göre kapanır.
+// ============================================================================
+
 using UnityEngine;
 
 /// <summary>

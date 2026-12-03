@@ -1,3 +1,9 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · Ladder.cs
+// Mekanik: Merdiven: içindeyken W/S ile tırmanılır, tepede çatıya çıkılır.
+// Neden:   Vagon çatısına (taret, mermi) erişim için.
+// ============================================================================
+
 using UnityEngine;
 
 /// <summary>Merdiven tetikleyicisi. İçindeyken W/S ile tırmanılır; tepede çatıya çıkılır.</summary>

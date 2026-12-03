@@ -1,3 +1,10 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · WindowPane.cs
+// Mekanik: Vagon penceresi camı: kırılınca kenarda sivri parçalar kalır, kırıklar saçılır, ses
+//          çıkar.
+// Neden:   Yaratık saldırısını hissettirmek için.
+// ============================================================================
+
 using System.Collections.Generic;
 using UnityEngine;
 

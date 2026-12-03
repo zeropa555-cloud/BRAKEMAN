@@ -1,3 +1,9 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · GameBootstrap.cs
+// Mekanik: Sunucu açılınca trenin ağ beynini (TrainNet) oluşturur, menü kamerasını yönetir.
+// Neden:   Ağ nesnelerinin doğru sırayla oluşması için.
+// ============================================================================
+
 using Unity.Netcode;
 using UnityEngine;
 

@@ -1,3 +1,10 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · Boiler.cs
+// Mekanik: Kazan: ocaktaki ateş basınç üretir, gaz basıncı harcar; düşükse tren güç kaybeder, çok
+//          yüksekse aşırı ısınır.
+// Neden:   Ateşçi ile Makinist arasında sürekli bir denge ve iletişim ihtiyacı yaratmak için.
+// ============================================================================
+
 using Unity.Netcode;
 using UnityEngine;
 

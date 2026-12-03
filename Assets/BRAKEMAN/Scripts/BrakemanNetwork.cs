@@ -1,3 +1,9 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · BrakemanNetwork.cs
+// Mekanik: Bağlantı: LAN'da IP ile (port 7777), online'da Unity Relay katılım koduyla.
+// Neden:   Hem aynı ağda hem farklı internetlerden oynanabilmesi için.
+// ============================================================================
+
 using System;
 using System.Collections.Generic;
 using System.Net;

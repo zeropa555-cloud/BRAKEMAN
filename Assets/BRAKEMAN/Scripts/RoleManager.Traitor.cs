@@ -1,3 +1,10 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · RoleManager.Traitor.cs
+// Mekanik: Hain modu: sefer başında bir oyuncu gizlice hain olur, [J] ile sabotaj yapar; takım
+//          oylamayla bulur.
+// Neden:   Co-op oyuna sosyal çıkarım katmanı eklemek için (lobide açılır, en az 3 oyuncu).
+// ============================================================================
+
 using System.Collections.Generic;
 using Unity.Netcode;
 using UnityEngine;

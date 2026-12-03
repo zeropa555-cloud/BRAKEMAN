@@ -1,3 +1,9 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · SteamLeak.cs
+// Mekanik: Olay: kabinde patlayan buhar borusu; [E] basılı tut, bezle sar (Makinist iki kat hızlı).
+// Neden:   Basınç kaybıyla Makinist'i zorlayan bir acil durum.
+// ============================================================================
+
 using UnityEngine;
 
 /// <summary>

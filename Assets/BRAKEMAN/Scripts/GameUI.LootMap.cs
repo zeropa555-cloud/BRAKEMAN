@@ -1,3 +1,9 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · GameUI.LootMap.cs
+// Mekanik: Yağma haritası: varınca canlı mini harita, [M] ile büyük harita.
+// Neden:   Yağmada takımın dağılıp koordine olabilmesi için.
+// ============================================================================
+
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;

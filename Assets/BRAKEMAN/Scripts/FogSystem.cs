@@ -1,3 +1,10 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · FogSystem.cs
+// Mekanik: Treni kovalayan zehirli sis: sabit ve yavaşça artan hızla ilerler; tren durdukça
+//          yaklaşır, en arkadaki vagonu yutar, içinde kalan ölür.
+// Neden:   Oyunun ana baskısı: durmak her zaman bir bedel.
+// ============================================================================
+
 using Unity.Netcode;
 using UnityEngine;
 

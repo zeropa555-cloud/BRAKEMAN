@@ -1,3 +1,9 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · CasingFx.cs
+// Mekanik: Boş kovan: fırlar, döner, vagona çarpıp seker.
+// Neden:   Atışa ağırlık katmak; fizik motoru kullanmadan trende kaymasın diye.
+// ============================================================================
+
 using UnityEngine;
 
 /// <summary>

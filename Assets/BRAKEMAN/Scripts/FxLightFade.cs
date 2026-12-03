@@ -1,3 +1,9 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · FxLightFade.cs
+// Mekanik: Kısa parlama: ışık hızla söner, istenirse titreyerek.
+// Neden:   Kopma ve kıvılcım efektlerinde tekrar kullanılan küçük yardımcı.
+// ============================================================================
+
 using UnityEngine;
 
 /// <summary>Kısa parlama: ışık hızla söner (kopma, kıvılcım). İstenirse titreyerek.</summary>

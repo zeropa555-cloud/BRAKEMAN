@@ -1,3 +1,9 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · UiButton.cs
+// Mekanik: Düğme görünümü: üstüne gelince yumuşak renk geçişi, kayan turuncu çizgi.
+// Neden:   Menüyü canlı ve tutarlı yapmak için.
+// ============================================================================
+
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;

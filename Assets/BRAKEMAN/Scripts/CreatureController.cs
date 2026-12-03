@@ -1,3 +1,9 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · CreatureController.cs
+// Mekanik: Sisten gelen yaratık: arkadan koşup vagona tutunur ve parçalar; sunucuda çalışır.
+// Neden:   Vagonları savunma ihtiyacı yaratmak için.
+// ============================================================================
+
 using System.Collections.Generic;
 using Unity.Netcode;
 using UnityEngine;

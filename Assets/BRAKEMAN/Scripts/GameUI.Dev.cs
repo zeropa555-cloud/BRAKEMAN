@@ -1,3 +1,9 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · GameUI.Dev.cs
+// Mekanik: Sunum modu paneli [F9]: treni ışınla, kaynaklar, geliştirmeler, gizli görevler, olaylar.
+// Neden:   Sunumda içeriği hızlıca göstermek için.
+// ============================================================================
+
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Events;

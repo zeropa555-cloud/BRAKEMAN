@@ -1,3 +1,9 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · PhotoFx.cs
+// Mekanik: Fotoğraf modu filtreleri: renk ayarı, kenar karartması, film greni, bulanıklık.
+// Neden:   Oyuncuların paylaşılabilir görüntüler alması için.
+// ============================================================================
+
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;

@@ -1,3 +1,10 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · SwitchSystem.cs
+// Mekanik: Makaslar: tehlikeli makasta hattın bir kolu kırıktır ve sadece Makasçı'nın haritası
+//          hangisi olduğunu gösterir; yanlış ayarda acil fren ve hasar.
+// Neden:   Makasçı rolüne bilgi sorumluluğu vermek; doğru iletişimi zorunlu kılmak için.
+// ============================================================================
+
 using System.Collections.Generic;
 using Unity.Netcode;
 using UnityEngine;

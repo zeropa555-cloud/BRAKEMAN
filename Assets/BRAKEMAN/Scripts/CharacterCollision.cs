@@ -1,3 +1,9 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · CharacterCollision.cs
+// Mekanik: Karakterlerin birbiriyle çarpışmasını kapatır.
+// Neden:   Dar vagon koridorunda oyuncular ve botlar birbirine takılıyordu.
+// ============================================================================
+
 using System.Collections.Generic;
 using UnityEngine;
 

@@ -1,3 +1,9 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · TrainSmoke.cs
+// Mekanik: Baca dumanı: tekerlekle aynı ritimde 'çuf çuf' topaklar; hız ve basınca göre değişir.
+// Neden:   Trenin durumunu dumandan okunabilir yapmak; ağ trafiği yok.
+// ============================================================================
+
 using UnityEngine;
 using UnityEngine.Rendering;
 

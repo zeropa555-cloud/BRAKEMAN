@@ -1,3 +1,9 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · SiteVariant.cs
+// Mekanik: Bir yağma durağının olası yerleşimlerinden biri.
+// Neden:   Rastgele seçimi sahnede yer tutucu olarak tanımlamak için.
+// ============================================================================
+
 using UnityEngine;
 
 /// <summary>

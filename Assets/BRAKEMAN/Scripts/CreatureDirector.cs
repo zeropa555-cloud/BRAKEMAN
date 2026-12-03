@@ -1,3 +1,10 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · CreatureDirector.cs
+// Mekanik: Yaratıkları sisten gönderir; yolculuk ilerledikçe sıklaşır, istasyonda seyrekleşir; en
+//          arkadaki vagona saldırırlar.
+// Neden:   Zorluğu yolculuğa göre ayarlamak ve Nişancı'ya sürekli iş vermek için.
+// ============================================================================
+
 using Unity.Netcode;
 using UnityEngine;
 

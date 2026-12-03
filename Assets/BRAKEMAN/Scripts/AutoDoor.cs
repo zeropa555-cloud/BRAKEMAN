@@ -1,3 +1,9 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · AutoDoor.cs
+// Mekanik: Kendiliğinden açılan sürgülü kapı; sadece görsel.
+// Neden:   Vagonlar arası geçişi akıcı yapmak için; kimseyi engellemez.
+// ============================================================================
+
 using UnityEngine;
 
 /// <summary>

@@ -1,3 +1,9 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · PlayerController.Dev.cs
+// Mekanik: Sunum modu ağ köprüsü: komutları sadece kurucu gönderebilir.
+// Neden:   Sunumda kurucunun oyunu yönetebilmesi için.
+// ============================================================================
+
 using Unity.Netcode;
 
 /// <summary>Sunum modu ağ köprüsü (bkz. DevMode). Komutları sadece kurucu gönderebilir.</summary>

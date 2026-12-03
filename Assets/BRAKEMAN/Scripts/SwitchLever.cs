@@ -1,3 +1,9 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · SwitchLever.cs
+// Mekanik: Makas kolu (Makasçı): [E] SOL / SAĞ.
+// Neden:   Makasçının kararını uyguladığı fiziksel nokta.
+// ============================================================================
+
 using UnityEngine;
 
 /// <summary>Makas kolu (Makasçı) — lokomotif ile 1. vagon arasında. [E] SOL / SAĞ.</summary>

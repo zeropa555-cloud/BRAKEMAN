@@ -1,3 +1,10 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · TurretSystem.cs
+// Mekanik: Çatı taretleri: silahçıdan alınan kitle kurulur, geliştirilir; yaratıklara kendiliğinden
+//          ateş eder.
+// Neden:   Takım büyüdükçe savunmayı ölçeklemek ve paraya bir kullanım alanı vermek için.
+// ============================================================================
+
 using System;
 using Unity.Netcode;
 using UnityEngine;

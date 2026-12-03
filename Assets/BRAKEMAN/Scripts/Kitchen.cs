@@ -1,3 +1,10 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · Kitchen.cs
+// Mekanik: Yemekli vagon: yolcular sipariş verir, Aşçı mini oyunlarla pişirir, herkes servis eder →
+//          takıma para.
+// Neden:   5. rol (Aşçı) ve trenin içinde bir ekonomi döngüsü için.
+// ============================================================================
+
 using System;
 using System.Collections.Generic;
 using Unity.Netcode;

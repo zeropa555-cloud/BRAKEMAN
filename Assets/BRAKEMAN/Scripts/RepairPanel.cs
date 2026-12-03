@@ -1,3 +1,9 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · RepairPanel.cs
+// Mekanik: Vagon içindeki tamir paneli (Makasçı): [E] basılı tut, hurda harcayarak onar.
+// Neden:   Hurda toplamayı ve tamiri birbirine bağlayan döngü.
+// ============================================================================
+
 using System.Collections.Generic;
 using UnityEngine;
 

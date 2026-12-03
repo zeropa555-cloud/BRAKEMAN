@@ -1,3 +1,10 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · Economy.cs
+// Mekanik: Takımın ortak kasası ve istasyon tüccarı: para yemek servisinden gelir, kömür, mermi,
+//          fişek, hurda, parça alınır.
+// Neden:   Mutfak, yağma ve savunmayı tek bir ekonomide birleştirmek için.
+// ============================================================================
+
 using Unity.Netcode;
 using UnityEngine;
 

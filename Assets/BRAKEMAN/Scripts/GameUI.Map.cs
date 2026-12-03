@@ -1,3 +1,10 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · GameUI.Map.cs
+// Mekanik: Büyük harita [M]: rota, duraklar, yağma yerleşimleri, makaslar, tren ve sis; kırık makas
+//          kolunu sadece Makasçı görür.
+// Neden:   Rollere farklı bilgi vererek iletişimi zorunlu kılmak için.
+// ============================================================================
+
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;

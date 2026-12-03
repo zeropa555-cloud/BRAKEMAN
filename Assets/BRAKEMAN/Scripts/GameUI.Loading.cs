@@ -1,3 +1,9 @@
+// ============================================================================
+// BRAKEMAN: Son Sefer · GameUI.Loading.cs
+// Mekanik: Yükleme ekranı: başlık, dönen tren ikonu, rastgele ipucu.
+// Neden:   Bağlanma süresini bilgilendirici yapmak için.
+// ============================================================================
+
 using Unity.Netcode;
 using UnityEngine;
 using UnityEngine.UI;
